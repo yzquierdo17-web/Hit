@@ -13,8 +13,29 @@ namespace Hilt.App;
 /// <summary>Tiny code-only UI kit with a dark, purple-accented theme (matches the Saber Plus paracord).</summary>
 public static class Ui
 {
-    public static readonly Brush Bg = Hex("#121218"), Panel = Hex("#1C1C26"), Panel2 = Hex("#262634"), Line = Hex("#33334A"),
-        Text = Hex("#E8E8F0"), Dim = Hex("#9090A8"), Accent = Hex("#9B5CFF"), Accent2 = Hex("#35D0BA"), Warn = Hex("#FFB347"), Bad = Hex("#FF5C7A");
+    public static readonly Brush Bg = Hex("#0E0F15"), Panel = Hex("#171824"), Panel2 = Hex("#20212F"), Line = Hex("#2E2F45"),
+        Text = Hex("#ECECF5"), Dim = Hex("#8E90AA"), Accent = Hex("#9B5CFF"), Accent2 = Hex("#35D0BA"), Warn = Hex("#FFB347"), Bad = Hex("#FF5C7A"),
+        Good = Hex("#3DDC97");
+
+    /// <summary>Violet → blue → cyan, the "saber" gradient used for highlights.</summary>
+    public static readonly Brush Saber = MakeSaber();
+    private static Brush MakeSaber()
+    {
+        var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+        g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#9B5CFF"), 0));
+        g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#5B8CFF"), 0.55));
+        g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#35D0BA"), 1));
+        g.Freeze(); return g;
+    }
+    private static readonly Brush CardBorder = MakeCardBorder();
+    private static Brush MakeCardBorder()
+    {
+        var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
+        g.GradientStops.Add(new GradientStop(Color.FromArgb(0x70, 0x9B, 0x5C, 0xFF), 0));
+        g.GradientStops.Add(new GradientStop(Color.FromArgb(0x30, 0x2E, 0x2F, 0x45), 0.5));
+        g.GradientStops.Add(new GradientStop(Color.FromArgb(0x50, 0x35, 0xD0, 0xBA), 1));
+        g.Freeze(); return g;
+    }
 
     public static SolidColorBrush Hex(string h) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(h)); b.Freeze(); return b; }
 
@@ -22,7 +43,7 @@ public static class Ui
     public static Action? Changed;
     private static void Touch() => Changed?.Invoke();
 
-    public static TextBlock H1(string t) => new() { Text = t, FontSize = 22, FontWeight = FontWeights.SemiBold, Foreground = Text, Margin = new Thickness(0, 0, 0, 12) };
+    public static TextBlock H1(string t) => new() { Text = t, FontSize = 28, FontWeight = FontWeights.Bold, Foreground = Saber, Margin = new Thickness(0, 0, 0, 14) };
     public static TextBlock H2(string t) => new() { Text = t, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Text, Margin = new Thickness(0, 10, 0, 6) };
     public static TextBlock Label(string t, double size = 13) => new() { Text = t, FontSize = size, Foreground = Text, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     public static TextBlock Note(string t) => new() { Text = t, FontSize = 12, Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 8) };
@@ -32,7 +53,15 @@ public static class Ui
         var sp = new StackPanel();
         if (title != null) sp.Children.Add(H2(title));
         sp.Children.Add(child);
-        return new Border { Background = Panel, CornerRadius = new CornerRadius(10), Padding = new Thickness(14), Margin = new Thickness(0, 0, 12, 12), Child = sp, BorderBrush = Line, BorderThickness = new Thickness(1) };
+        return new Border { Background = Panel, CornerRadius = new CornerRadius(14), Padding = new Thickness(18, 14, 18, 16), Margin = new Thickness(0, 0, 14, 14), Child = sp, BorderBrush = CardBorder, BorderThickness = new Thickness(1) };
+    }
+
+    /// <summary>A small rounded status pill (e.g. "● Connected").</summary>
+    public static Border Pill(string text, Brush color)
+    {
+        var tb = new TextBlock { Text = text, Foreground = color, FontSize = 12, FontWeight = FontWeights.SemiBold };
+        var bg = color is SolidColorBrush sc ? new SolidColorBrush(Color.FromArgb(0x26, sc.Color.R, sc.Color.G, sc.Color.B)) : Panel2;
+        return new Border { Background = bg, BorderBrush = color, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 3, 10, 4), Margin = new Thickness(0, 0, 8, 6), Child = tb };
     }
 
     public static StackPanel Stack(params UIElement[] items) { var s = new StackPanel(); foreach (var i in items) s.Children.Add(i); return s; }
@@ -40,11 +69,9 @@ public static class Ui
 
     public static Button Btn(string t, Action onClick, bool primary = false)
     {
-        var b = new Button
-        {
-            Content = t, Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 4, 8, 4), Foreground = Text,
-            Background = primary ? Accent : Panel2, BorderBrush = primary ? Accent : Line, Cursor = System.Windows.Input.Cursors.Hand,
-        };
+        var b = new Button { Content = t, Margin = new Thickness(0, 4, 8, 4) };
+        if (primary && Theme.Get("Primary") is { } st) b.Style = st;
+        else if (primary) { b.Background = Accent; b.Foreground = Brushes.White; }
         b.Click += (_, _) => onClick();
         return b;
     }

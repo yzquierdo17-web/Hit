@@ -48,6 +48,32 @@ public static class AimAssist
         return list;
     }
 
+    /// <summary>0–100: share of aim-assist checks this profile passes (shown as the score ring).</summary>
+    public static int Score(Profile p) { var r = Review(p); return (int)Math.Round(100.0 * r.Count(c => c.Ok) / r.Count); }
+
+    /// <summary>In-game settings that go with the competitive profile (current Warzone / Black Ops 7 menus).</summary>
+    public static readonly (string Setting, string Value)[] InGame =
+    {
+        ("Aiming input device", "Controller"),
+        ("Horizontal / vertical sensitivity", "1.60 / 1.60 (1.50 if fast, 1.70 if slow)"),
+        ("ADS multiplier / ADS Focus", "1.00 / 0.90"),
+        ("Custom sensitivity per zoom", "On — low zoom 0.85"),
+        ("Aim response curve", "Dynamic"),
+        ("ADS transition timing", "Instant"),
+        ("Target aim assist / ADS aim assist", "On / On"),
+        ("Motion sensor", "Off"),
+        ("Left stick min / max", "0 / 70–80"),
+        ("Right stick min / max", "0 / 99 (raise min one step only if it drifts)"),
+        ("Left / right trigger deadzone", "0 / 0"),
+        ("Vibration / trigger effect", "Off / Off"),
+        ("Button layout", "Default (paddles do jump and crouch)"),
+        ("Sprint assist", "On, delay 0, sideways + backward On"),
+        ("Mantle / crouch assist", "Off / Off"),
+        ("Slide/dive behavior", "Hybrid"),
+        ("Field of view", "110 or lower · ADS FOV Affected · Weapon FOV Wide"),
+        ("Motion blur", "World Off · Weapon Off"),
+    };
+
     /// <summary>
     /// Sets the stick side of a profile up for in-game aim assist. gameRightMin is the in-game "Right Stick Min"
     /// deadzone (0–0.3); if you keep it above 0, Hilt lifts output just past it so nothing is lost.
@@ -73,6 +99,34 @@ public static class AimAssist
         if (p.AimSlowdown.Scale < 0.6f) p.AimSlowdown.Scale = 0.75f;
     }
 
+    /// <summary>
+    /// Maximum aim assist and tracking on the Saber Plus: every tiny right-stick movement reaches the game instantly
+    /// (rotational aim assist needs right-stick tracking input), no stacked curves, no smoothing delay,
+    /// hair-trigger fire, fastest ADS, jump/crouch on the back so your thumb never leaves the right stick.
+    /// </summary>
+    public static Profile CompetitivePreset()
+    {
+        var p = WarzonePreset();
+        p.Name = "Competitive — Max aim assist";
+        p.Notes = "Built for maximum aim assist and tracking. Keep your right thumb moving while aiming — rotational aim assist is " +
+                  "strongest when the right stick is tracking. Jump/crouch are on the back buttons so your thumb never leaves the stick. " +
+                  "Match the in-game settings on the Aim page.";
+        p.RightStick = new StickSettings
+        {
+            InnerDeadzone = 0.02f, OuterDeadzone = 0.01f, Shape = DeadzoneShape.ScaledRadial, Curve = CurveKind.Linear,
+            AntiShake = 0f, RcFilterHz = 0f, SnapbackGuard = true, RampTime = 0f, Sensitivity = 1f,
+        };
+        p.LeftStick = new StickSettings
+        {
+            InnerDeadzone = 0.03f, OuterDeadzone = 0.02f, Shape = DeadzoneShape.ScaledRadial, Curve = CurveKind.Linear, SnapbackGuard = true,
+        };
+        p.RightTrigger = new TriggerSettings { Instant = true, Threshold = 0.04f, Deadzone = 0.01f };
+        p.LeftTrigger = new TriggerSettings { Deadzone = 0.01f, MaxAt = 0.4f, Threshold = 0.06f };
+        p.AimSlowdown = new AimSlowdownSettings { Enabled = false, Scale = 0.9f };
+        p.Rumble.Passthrough = false;
+        return p;
+    }
+
     /// <summary>Warzone on the Saber Plus. Pair with the in-game settings listed in Notes.</summary>
     public static Profile WarzonePreset()
     {
@@ -80,9 +134,9 @@ public static class AimAssist
         {
             Name = "Warzone (Saber Plus)",
             Notes = "IN GAME: Sensitivity 1.60/1.60 · ADS multiplier 1.00 · ADS Focus 0.90 · Aim response curve Dynamic · ADS transition Instant · " +
-                    "Target aim assist ON · ADS aim assist ON · Motion sensor OFF · Deadzones: Left min 0 / max 80, Right min 0 / max 99, triggers 0 · " +
-                    "Vibration OFF · Trigger effect OFF · Button layout Default (paddles do jump/crouch) · Sprint assist ON, delay 0, sideways + backward ON · " +
-                    "Mantle assist OFF · Slide/Dive Hybrid.  HILT: Back L = Jump, Back R = Crouch/Slide (hold = Ping), Top L = Sprint (L3), Top R = Melee (R3), " +
+                    "Target aim assist ON · ADS aim assist ON · Motion sensor OFF · Deadzones: Left min 0 / max 70–80, Right min 0 / max 99, triggers 0 · " +
+                    "Vibration OFF · Trigger effect OFF · Button layout Default (paddles do jump/crouch) · Sprint assist ON, delay 0, sideways + backward ON (Tactical Sprint now comes from the Sprinter perk) · " +
+                    "Mantle + crouch assist OFF · Slide/Dive Hybrid.  HILT: Back L = Jump, Back R = Crouch/Slide (hold = Ping), Top L = Sprint (L3), Top R = Melee (R3), " +
                     "hair-trigger fire, fast ADS. Hold Home for the quick menu.",
             Output = VirtualPadType.Xbox360,
             LeftStick = { InnerDeadzone = 0.04f, Shape = DeadzoneShape.ScaledRadial, Curve = CurveKind.Linear, SnapbackGuard = true },

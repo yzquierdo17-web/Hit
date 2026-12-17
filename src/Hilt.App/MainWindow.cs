@@ -26,7 +26,15 @@ public sealed class MainWindow : Window
     public readonly Hilt.Core.Profiles.ProfileHistory History = new();
     private bool _menuShown;
 
-    private static readonly string[] PageNames = { "Welcome", "Dashboard", "Profiles", "Buttons", "Sticks", "Triggers", "Gyro", "Macros", "Tester", "Setup", "HID lab" };
+    private static readonly string[] PageNames = { "Welcome", "Dashboard", "Aim", "Profiles", "Buttons", "Sticks", "Triggers", "Gyro", "Macros", "Tester", "Setup", "HID lab" };
+
+    // Segoe MDL2 Assets / Fluent icon glyphs for the sidebar
+    private static readonly Dictionary<string, string> Icons = new()
+    {
+        ["Welcome"] = "\uE8BC", ["Dashboard"] = "\uE7FC", ["Aim"] = "\uE1D3", ["Profiles"] = "\uE77B", ["Buttons"] = "\uE765",
+        ["Sticks"] = "\uE7C9", ["Triggers"] = "\uE945", ["Gyro"] = "\uE7AD", ["Macros"] = "\uE8E9", ["Tester"] = "\uE9D9",
+        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5",
+    };
 
     public MainWindow(HiltRuntime rt)
     {
@@ -34,18 +42,34 @@ public sealed class MainWindow : Window
         _pages = new Pages(rt, this);
         Title = "Hilt — Saber Plus";
         Width = 1240; Height = 820; MinWidth = 900; MinHeight = 600;
-        Background = Ui.Bg; Foreground = Ui.Text;
-        FontFamily = new FontFamily("Segoe UI");
+        Background = MakeBackdrop(); Foreground = Ui.Text;
+        FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        Theme.DarkTitleBar(this);
 
-        _nav = new ListBox { Background = Ui.Panel, BorderThickness = new Thickness(0), Foreground = Ui.Text, Padding = new Thickness(8, 12, 8, 12), FontSize = 14 };
-        foreach (var n in PageNames) _nav.Items.Add(new ListBoxItem { Content = n, Padding = new Thickness(12, 8, 12, 8) });
+        _nav = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(10, 8, 10, 12), FontSize = 14 };
+        var navStyle = Theme.Get("NavItem");
+        foreach (var n in PageNames)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new TextBlock { Text = Icons.GetValueOrDefault(n, "\uE8A5"), FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 16, Width = 28, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = n, VerticalAlignment = VerticalAlignment.Center });
+            var item = new ListBoxItem { Content = row };
+            if (navStyle != null) item.Style = navStyle; else item.Padding = new Thickness(12, 8, 12, 8);
+            _nav.Items.Add(item);
+        }
         _nav.SelectionChanged += (_, _) => { if (_nav.SelectedIndex >= 0) { _page = PageNames[_nav.SelectedIndex]; Rebuild(); } };
 
-        var brand = new TextBlock { Text = "HILT", FontSize = 26, FontWeight = FontWeights.Bold, Foreground = Ui.Accent, Margin = new Thickness(20, 18, 0, 0) };
-        var sub = new TextBlock { Text = "Leadjoy Saber Plus companion", FontSize = 11, Foreground = Ui.Dim, Margin = new Thickness(20, 0, 0, 10) };
-        var left = new DockPanel { Background = Ui.Panel, Width = 220 };
-        var head = new StackPanel(); head.Children.Add(brand); head.Children.Add(sub);
+        var brand = new TextBlock
+        {
+            Text = "HILT", FontSize = 34, FontWeight = FontWeights.Black, Foreground = Ui.Saber, Margin = new Thickness(22, 20, 0, 0),
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0x9B, 0x5C, 0xFF), BlurRadius = 22, ShadowDepth = 0, Opacity = 0.75 },
+        };
+        var sub = new TextBlock { Text = "SABER PLUS  ·  CONTROL CENTER", FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Ui.Dim, Margin = new Thickness(24, 0, 0, 14) };
+        var blade = new Border { Height = 2, Margin = new Thickness(22, 0, 22, 10), Background = Ui.Saber, CornerRadius = new CornerRadius(1),
+            Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0x9B, 0x5C, 0xFF), BlurRadius = 10, ShadowDepth = 0, Opacity = 0.9 } };
+        var left = new DockPanel { Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x13, 0x14, 0x1E)), Width = 232 };
+        var head = new StackPanel(); head.Children.Add(brand); head.Children.Add(sub); head.Children.Add(blade);
         DockPanel.SetDock(head, Dock.Top); left.Children.Add(head); left.Children.Add(_nav);
 
         var root = new DockPanel();
@@ -90,6 +114,7 @@ public sealed class MainWindow : Window
         {
             "Welcome" => _pages.Welcome(),
             "Dashboard" => _pages.Dashboard(),
+            "Aim" => _pages.AimPage(),
             "Profiles" => _pages.Profiles(),
             "Buttons" => _pages.ButtonsPage(),
             "Sticks" => _pages.Sticks(),
@@ -118,6 +143,7 @@ public sealed class MainWindow : Window
             case "Gyro": _pages.TickGyro(s); break;
             case "Tester": _pages.TickTester(s); break;
             case "Welcome": _pages.TickWelcome(s); break;
+            case "Aim": _pages.TickAim(s); break;
         }
     }
 
@@ -148,7 +174,7 @@ public sealed class MainWindow : Window
     public bool Pending { get; private set; }
     private bool _settingsDirty;
     private TextBlock? _barText; private Button? _applyBtn, _discardBtn;
-    private bool IsSettingsPage => _page is "Profiles" or "Buttons" or "Sticks" or "Triggers" or "Gyro" or "Macros" or "Dashboard";
+    private bool IsSettingsPage => _page is "Aim" or "Profiles" or "Buttons" or "Sticks" or "Triggers" or "Gyro" or "Macros" or "Dashboard";
 
     private static Hilt.Core.Model.Profile Clone(Hilt.Core.Model.Profile p) =>
         Hilt.Core.Profiles.ProfileStore.Deserialize(Hilt.Core.Profiles.ProfileStore.Serialize(p))!;
@@ -251,6 +277,15 @@ public sealed class MainWindow : Window
             : $"Editing \"{EditingOf}\"{(active ? " (active)" : $"  ·  active: {_rt.Active.Name}")}  ·  all changes applied";
         _barText.Foreground = Pending ? Ui.Warn : Ui.Dim;
         _applyBtn.IsEnabled = Pending; _discardBtn.IsEnabled = Pending;
+    }
+
+    /// <summary>Deep background with a faint violet glow in the corner.</summary>
+    private static Brush MakeBackdrop()
+    {
+        var g = new RadialGradientBrush { Center = new Point(0.9, 0.0), GradientOrigin = new Point(0.9, 0.0), RadiusX = 0.9, RadiusY = 0.9 };
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x24, 0x18, 0x3E), 0));
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x0E, 0x0F, 0x15), 1));
+        g.Freeze(); return g;
     }
 
     public void Go(string page) { int i = Array.IndexOf(PageNames, page); if (i >= 0) _nav.SelectedIndex = i; }

@@ -51,8 +51,11 @@ public sealed partial class Pages
         devices.DropDownOpened += (_, _) => FillDevices();
         devices.SelectionChanged += (_, _) => { var i = devices.SelectedIndex; var list = _rt.Source.Devices; if (i >= 0 && i < list.Count && list[i].Index != _rt.Source.Current?.Index) _rt.UseDevice(list[i]); };
 
+        _pills = new WrapPanel { Margin = new Thickness(0, -4, 0, 12) };
+        _pillKey = "";
         return Scroll(Ui.Stack(
             Ui.H1("Saber Plus"),
+            _pills,
             LiveView,
             Wrap(
                 Ui.Card(Ui.Stack(DeviceText, AdviceText, Ui.Labeled("Controller", devices), BatteryText,
@@ -67,8 +70,25 @@ public sealed partial class Pages
                 Ui.Card(NoticeList, "Activity"))));
     }
 
+    private WrapPanel? _pills; private string _pillKey = "";
+
     public void Tick(Snapshot s)
     {
+        if (_pills != null)
+        {
+            var b = _rt.Battery;
+            var items = new (string, Brush)[]
+            {
+                (s.Connected ? "● Controller connected" : "○ No controller", s.Connected ? Ui.Good : Ui.Bad),
+                (s.OutputOn ? "● Virtual pad on" : "○ Virtual pad off", s.OutputOn ? Ui.Good : Ui.Warn),
+                ($"{s.InputHz:0} Hz input", s.InputHz >= 500 ? Ui.Accent2 : s.InputHz > 0 ? Ui.Warn : Ui.Dim),
+                ($"Profile · {s.Profile}", Ui.Accent),
+                (b.Percent >= 0 ? $"Battery {b.Percent}%" : b.Connection, b.Percent is >= 0 and <= 20 ? Ui.Bad : Ui.Dim),
+                ($"Aim assist score {AimAssist.Score(_rt.Active)}", Ui.Accent2),
+            };
+            var key = string.Join("|", items.Select(i => i.Item1));
+            if (key != _pillKey) { _pillKey = key; _pills.Children.Clear(); foreach (var (t, c) in items) _pills.Children.Add(Ui.Pill(t, c)); }
+        }
         if (LiveView != null) { LiveView.Snap = s; LiveView.InvalidateVisual(); }
         if (DeviceText != null)
             DeviceText.Text = s.Device == null ? "No controller found. Plug in the cable or the R10 dongle, or pair Bluetooth." :

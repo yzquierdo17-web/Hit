@@ -50,6 +50,24 @@ The official Leadjoy app still handles firmware updates and the profiles stored 
 - HidHide one-click "hide the real controller" (stops double input)
 - HID lab: lists the controller's HID interfaces and records raw reports, read-only (see `docs/PROTOCOL.md`)
 
+## New in 1.3
+
+- **New look:** dark design with violet-to-cyan saber accents, a sidebar with icons, toggle switches, glowing buttons, rounded menus, slim scrollbars, a dark title bar, glowing stick trails and status pills on the Dashboard
+- **Aim page:**
+  - one-click **competitive setup**, built for maximum aim assist and tracking
+  - an aim-assist score ring
+  - a live **tracking signal** showing how much of your aiming time the right stick is giving the game tracking input
+  - a settings check
+  - the full in-game settings list, with a copy button
+- **"Competitive — Max aim assist" profile:**
+  - 2% right-stick deadzone (TMR)
+  - Linear curve in Hilt (the game's Dynamic curve does the shaping)
+  - no smoothing delay
+  - instant fire at 4% travel
+  - full ADS at 40% LT travel
+  - jump and crouch on the back buttons
+- Tracking meter and aim-assist score in the core library, with tests
+
 ## New in 1.2
 
 - **Apply button:** edits wait until you press Apply or Ctrl+S. Discard throws them away, and an optional "Apply instantly" mode sends every change straight to the controller. Undo now steps back through your Applies.

@@ -18,15 +18,17 @@ public sealed class ControllerView : FrameworkElement
     private static readonly Pen LinePen = new(Ui.Line, 1.5), AccentPen = new(Ui.Accent, 2), DimPen = new(Ui.Dim, 1);
 
     public ControllerView() { Height = 300; }
+    private readonly Queue<Vec2> _trailL = new(), _trailR = new();
 
     protected override void OnRender(DrawingContext dc)
     {
         var s = Snap;
         double w = ActualWidth;
-        dc.DrawRoundedRectangle(Ui.Panel, LinePen, new Rect(0, 0, w, Height), 12, 12);
+        dc.DrawRoundedRectangle(Ui.Panel, new Pen(Ui.Saber, 1), new Rect(0, 0, w, Height), 16, 16);
         if (s == null) return;
-        StickPlot(dc, new Point(90, 150), 62, s.Raw.LeftStick, s.Output.LeftStick, "L");
-        StickPlot(dc, new Point(w - 90, 150), 62, s.Raw.RightStick, s.Output.RightStick, "R");
+        Push(_trailL, s.Output.LeftStick); Push(_trailR, s.Output.RightStick);
+        StickPlot(dc, new Point(90, 150), 62, s.Raw.LeftStick, s.Output.LeftStick, "L", _trailL);
+        StickPlot(dc, new Point(w - 90, 150), 62, s.Raw.RightStick, s.Output.RightStick, "R", _trailR);
         Bar(dc, new Rect(20, 20, 140, 12), s.Raw.LeftTrigger, s.Output.LeftTrigger, "LT");
         Bar(dc, new Rect(w - 160, 20, 140, 12), s.Raw.RightTrigger, s.Output.RightTrigger, "RT");
 
@@ -47,7 +49,7 @@ public sealed class ControllerView : FrameworkElement
             bool on = s.Raw.Has(items[i].b);
             bool outOn = (s.Output.Buttons & items[i].b) != 0;
             var r = new Rect(x, y, 56, 26);
-            dc.DrawRoundedRectangle(on ? Ui.Accent : Ui.Panel2, outOn ? new Pen(Ui.Accent2, 2) : LinePen, r, 6, 6);
+            dc.DrawRoundedRectangle(on ? Ui.Saber : Ui.Panel2, outOn ? new Pen(Ui.Accent2, 2) : LinePen, r, 8, 8);
             Text(dc, items[i].t, new Point(x + 28, y + 13), 11, on ? Brushes.White : Ui.Dim, center: true);
         }
 
@@ -60,13 +62,32 @@ public sealed class ControllerView : FrameworkElement
         Text(dc, $"layer {(s.Layer == 0 ? "base" : s.Layer.ToString())}  ·  turbo {(s.TurboOn ? "on" : "off")}", new Point(cx, Height - 14), 11, Ui.Dim, center: true);
     }
 
-    private static void StickPlot(DrawingContext dc, Point c, double r, Vec2 raw, Vec2 output, string label)
+    private static void Push(Queue<Vec2> q, Vec2 v) { q.Enqueue(v); while (q.Count > 28) q.Dequeue(); }
+
+    private static readonly Brush StickBg = MakeStickBg();
+    private static Brush MakeStickBg()
     {
-        dc.DrawEllipse(Ui.Panel2, LinePen, c, r, r);
+        var g = new RadialGradientBrush();
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x2A, 0x22, 0x48), 0));
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x18, 0x19, 0x26), 1));
+        g.Freeze(); return g;
+    }
+
+    private static void StickPlot(DrawingContext dc, Point c, double r, Vec2 raw, Vec2 output, string label, Queue<Vec2> trail)
+    {
+        dc.DrawEllipse(StickBg, new Pen(Ui.Saber, 1.5), c, r, r);
+        int i = 0, n = trail.Count;
+        foreach (var t in trail)
+        {
+            byte a = (byte)(20 + 150 * ++i / Math.Max(1, n));
+            dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(a, 0x9B, 0x5C, 0xFF)), null, new Point(c.X + t.X * r, c.Y - t.Y * r), 2 + 3.0 * i / Math.Max(1, n), 2 + 3.0 * i / Math.Max(1, n));
+        }
         dc.DrawLine(DimPen, new Point(c.X - r, c.Y), new Point(c.X + r, c.Y));
         dc.DrawLine(DimPen, new Point(c.X, c.Y - r), new Point(c.X, c.Y + r));
         dc.DrawEllipse(Ui.Dim, null, new Point(c.X + raw.X * r, c.Y - raw.Y * r), 4, 4);
-        dc.DrawEllipse(Ui.Accent, null, new Point(c.X + output.X * r, c.Y - output.Y * r), 6, 6);
+        var op = new Point(c.X + output.X * r, c.Y - output.Y * r);
+        dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x50, 0x9B, 0x5C, 0xFF)), null, op, 11, 11);
+        dc.DrawEllipse(Brushes.White, new Pen(Ui.Accent, 3), op, 6, 6);
         Text(dc, $"{label}  in {raw.X:+0.00;-0.00} {raw.Y:+0.00;-0.00}   out {output.X:+0.00;-0.00} {output.Y:+0.00;-0.00}", new Point(c.X, c.Y + r + 16), 11, Ui.Dim, center: true);
     }
 
@@ -74,7 +95,7 @@ public sealed class ControllerView : FrameworkElement
     {
         dc.DrawRoundedRectangle(Ui.Panel2, LinePen, r, 4, 4);
         dc.DrawRoundedRectangle(Ui.Dim, null, new Rect(r.X, r.Y, r.Width * raw, r.Height / 2), 3, 3);
-        dc.DrawRoundedRectangle(Ui.Accent, null, new Rect(r.X, r.Y + r.Height / 2, r.Width * output, r.Height / 2), 3, 3);
+        dc.DrawRoundedRectangle(Ui.Saber, null, new Rect(r.X, r.Y + r.Height / 2, r.Width * output, r.Height / 2), 3, 3);
         Text(dc, $"{label} {raw * 100:0}% → {output * 100:0}%", new Point(r.X, r.Bottom + 10), 11, Ui.Dim);
     }
 

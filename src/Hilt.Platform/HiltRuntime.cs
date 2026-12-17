@@ -51,6 +51,7 @@ public sealed class HiltRuntime : IDisposable
     public TriggerAnalyzer RtAnalyzer { get; } = new();
     public ButtonTester Tester { get; } = new();
     public LatencyMeter Latency { get; } = new();
+    public TrackingMeter Tracking { get; } = new();
     public QuickMenu Menu { get; } = new();
     /// <summary>Set to a new recording to capture raw input; null when not recording.</summary>
     public InputRecording? Recording { get; set; }
@@ -275,6 +276,7 @@ public sealed class HiltRuntime : IDisposable
                 Engine.Update(raw, now, _sink);
                 if (!Source.VirtualKnown) ProbeVirtualSlot();
                 Latency.Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+                Tracking.Add(now, raw, Engine.LastOutput);
             }
 
             if (_rumbleDirty)

@@ -355,7 +355,7 @@ T("DualSense + brand detection", () =>
     True(DeviceInfo.BrandOf(0, "Leadjoy Saber Plus") == Brand.LeadjoySaber, "saber");
     True(DeviceInfo.BrandOf(0x3537, "") == Brand.GameSir, "gamesir");
 });
-T("presets include new profiles", () => True(Presets.All().Count() == 10, $"{Presets.All().Count()}"));
+T("presets include new profiles", () => True(Presets.All().Count() == 11, $"{Presets.All().Count()}"));
 
 T("phone remote: page, PIN, state, actions, lockout", () =>
 {
@@ -391,6 +391,24 @@ T("Warzone preset passes the aim assist review", () =>
     var still = AimAssist.Review(AimAssist.WarzonePreset()).Where(c => !c.Ok).Select(c => c.Text).ToList(); True(still.Count == 0, string.Join(" | ", still));
     foreach (var pr in Presets.All().Where(x => x.Name.Contains("Call of Duty") || x.Name.Contains("CoD")))
     { var w = AimAssist.Review(pr).Where(c => !c.Ok).Select(c => c.Text).ToList(); True(w.Count == 0, pr.Name + ": " + string.Join(" | ", w)); }
+});
+
+T("competitive preset: perfect aim-assist score, tiny movements reach the game", () =>
+{
+    var p = AimAssist.CompetitivePreset();
+    True(AimAssist.Score(p) == 100, $"score {AimAssist.Score(p)}");
+    var (e, s) = Make(p);
+    e.Update(Pad(rx: 0.03f), 0, s); True(s.Pad.RightStick.X > 0 && s.Pad.RightStick.X < 0.03f, $"tiny input passes: {s.Pad.RightStick.X}");
+    e.Update(Pad(lt: 0.4f), 0.01, s); Eq(s.Pad.LeftTrigger, 1f);
+    e.Update(Pad(rt: 0.05f), 0.02, s); Eq(s.Pad.RightTrigger, 1f);
+    True(AimAssist.Score(new Profile { RightStick = { InnerDeadzone = 0.2f, Curve = CurveKind.Aggressive } }) < 100, "bad profile scores lower");
+});
+T("tracking meter", () =>
+{
+    var m = new TrackingMeter();
+    for (int i = 0; i < 100; i++)
+        m.Add(i * 0.01, new PadState { LeftTrigger = 1 }, new OutputPad { RightStick = new Vec2(i % 2 == 0 ? 0.01f : 0, 0) });
+    Eq((float)m.TrackingWhileAimingPercent, 50f, 0.5f); Eq(m.SmallestSent, 0.01f);
 });
 
 Console.WriteLine($"\n{pass} passed, {fail} failed");

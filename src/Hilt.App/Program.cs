@@ -24,6 +24,7 @@ public static class Program
         }
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        Theme.Apply(app);
         app.DispatcherUnhandledException += (_, e) =>
         {
             File.AppendAllText(Path.Combine(Path.GetDirectoryName(AppSettings.FilePath)!, "crash.log"), $"{DateTime.Now:s} {e.Exception}\n\n");
