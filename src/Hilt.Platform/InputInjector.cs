@@ -64,10 +64,51 @@ public static class Foreground
     }
 }
 
-/// <summary>1 ms Windows timer resolution while Hilt runs, for a steady 1000 Hz loop.</summary>
+/// <summary>
+/// Steady 1 ms waits for the 1000 Hz loop. Windows 11 ignores timer-resolution requests from apps whose window
+/// is hidden (Hilt in the tray), which dropped the loop to ~130 Hz — so opt out of that throttling and use a
+/// high-resolution waitable timer.
+/// </summary>
 public sealed class HighResTimer : IDisposable
 {
-    private bool _on;
-    public HighResTimer() { try { _on = timeBeginPeriod(1) == 0; } catch { } }
-    public void Dispose() { if (_on) { try { timeEndPeriod(1); } catch { } _on = false; } }
+    private bool _on; private IntPtr _timer;
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct PowerThrottlingState { public uint Version, ControlMask, StateMask; }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool SetProcessInformation(IntPtr process, int infoClass, ref PowerThrottlingState info, int size);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern IntPtr CreateWaitableTimerExW(IntPtr attr, string? name, uint flags, uint access);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool SetWaitableTimer(IntPtr timer, ref long due, int period, IntPtr cb, IntPtr arg, bool resume);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern uint WaitForSingleObject(IntPtr h, uint ms);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
+
+    public HighResTimer()
+    {
+        try
+        {
+            // ProcessPowerThrottling = 4; turn OFF timer-resolution (0x4) and execution-speed (0x1) throttling.
+            var st = new PowerThrottlingState { Version = 1, ControlMask = 0x4 | 0x1, StateMask = 0 };
+            SetProcessInformation(GetCurrentProcess(), 4, ref st, System.Runtime.InteropServices.Marshal.SizeOf<PowerThrottlingState>());
+        }
+        catch { }
+        try { _on = timeBeginPeriod(1) == 0; } catch { }
+        try { _timer = CreateWaitableTimerExW(IntPtr.Zero, null, 0x2 /*HIGH_RESOLUTION*/, 0x1F0003); } catch { _timer = IntPtr.Zero; }
+    }
+
+    /// <summary>Waits about one millisecond.</summary>
+    public void Wait1ms()
+    {
+        if (_timer != IntPtr.Zero)
+        {
+            long due = -10_000; // 1 ms, relative, in 100 ns units
+            if (SetWaitableTimer(_timer, ref due, 0, IntPtr.Zero, IntPtr.Zero, false)) { WaitForSingleObject(_timer, 20); return; }
+        }
+        Thread.Sleep(1);
+    }
+
+    public void Dispose()
+    {
+        if (_on) { try { timeEndPeriod(1); } catch { } _on = false; }
+        if (_timer != IntPtr.Zero) { CloseHandle(_timer); _timer = IntPtr.Zero; }
+    }
 }

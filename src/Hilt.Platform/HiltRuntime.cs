@@ -231,7 +231,7 @@ public sealed class HiltRuntime : IDisposable
 
     private void Loop()
     {
-        using var timer = Settings.HighPrecisionTimer ? new HighResTimer() : null;
+        using var timer = new HighResTimer();
         Source.PreferredPath = Settings.PreferredDevicePath;
         if (!Source.Init()) { _status = "SDL3 failed to start: " + Source.LastError; Notice?.Invoke(_status); }
         EnsurePad();
@@ -330,7 +330,7 @@ public sealed class HiltRuntime : IDisposable
                 try { File.AppendAllText(Path.Combine(Path.GetDirectoryName(AppSettings.FilePath)!, "crash.log"), $"{DateTime.Now:s} engine: {e}\n\n"); } catch { }
             }
           }
-            Thread.Sleep(Settings.TickHz >= 1000 ? 1 : Math.Max(1, 1000 / Math.Max(60, Settings.TickHz)));
+            if (Settings.TickHz >= 1000) timer.Wait1ms(); else Thread.Sleep(Math.Max(1, 1000 / Math.Max(60, Settings.TickHz)));
         }
         Engine.ReleaseAll(_sink);
         _pad?.Dispose(); _pad = null;

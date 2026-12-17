@@ -36,7 +36,7 @@ public static class HidHide
         var cli = CliPath();
         if (cli == null) return "HidHide is not installed.";
         var inst = InstancePath(devicePath);
-        if (inst == null) return "This connection doesn't expose a hideable HID path (X-input over the R10 dongle uses a different driver). Use Switch or DS4 mode, or hide it from the HidHide app.";
+        if (inst == null) return "In X-input mode the controller has to be hidden from the HidHide app: open \"HidHide Configuration Client\" → Applications tab → add Hilt.exe → Devices tab → tick the Saber Plus / R10 entry (NOT \"Virtual Gamepad Emulation\") → tick \"Enable device hiding\".";
         var exe = Environment.ProcessPath ?? "";
         return Run(cli, $"--app-reg \"{exe}\"") + Run(cli, $"--dev-hide \"{inst}\"") + Run(cli, "--cloak-on");
     }
