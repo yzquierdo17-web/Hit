@@ -1,0 +1,52 @@
+using System.Text.Json;
+using Hilt.Core.Profiles;
+
+namespace Hilt.Core.Model;
+
+/// <summary>App-wide settings (not per game).</summary>
+public sealed class AppSettings
+{
+    /// <summary>
+    /// XInput has no back/extra buttons, so in the Leadjoy app you set each extra button to an unused key
+    /// (F13–F18 by default). Hilt catches those keys, hides them from Windows, and treats them as real buttons.
+    /// </summary>
+    public Dictionary<Btn, ushort> PaddleKeys { get; set; } = new()
+    {
+        [Btn.P1] = 0x7C, // F13
+        [Btn.P2] = 0x7D, // F14
+        [Btn.M1] = 0x7E, // F15
+        [Btn.M2] = 0x7F, // F16
+        [Btn.P3] = 0x80, // F17
+        [Btn.P4] = 0x81, // F18
+        [Btn.C] = 0x82,  // F19
+    };
+    public bool PaddleKeyCapture { get; set; } = true;
+    public string? PreferredDevicePath { get; set; }
+    public bool AutoSwitchProfiles { get; set; } = true;
+    public string LastProfile { get; set; } = "Default";
+    public bool StartMinimized { get; set; }
+    public bool StartWithWindows { get; set; }
+    public bool ShowOverlayOnSwitch { get; set; } = true;
+    public bool LowBatteryWarning { get; set; } = true;
+    public bool HighPrecisionTimer { get; set; } = true;
+    /// <summary>Engine tick in Hz when the input source can't push events (polling fallback).</summary>
+    public int TickHz { get; set; } = 1000;
+    public bool OutputEnabled { get; set; } = true;
+    public double OverlayX { get; set; } = 40;
+    public double OverlayY { get; set; } = 40;
+
+    public static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Hilt", "settings.json");
+
+    public static AppSettings Load()
+    {
+        try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), ProfileStore.Json) ?? new(); }
+        catch { }
+        return new();
+    }
+
+    public void Save()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        File.WriteAllText(FilePath, JsonSerializer.Serialize(this, ProfileStore.Json));
+    }
+}

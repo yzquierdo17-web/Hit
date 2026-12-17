@@ -1,0 +1,270 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using Hilt.Core.Diagnostics;
+using Hilt.Core.Engine;
+using Hilt.Core.Model;
+using Hilt.Core.Profiles;
+
+namespace Hilt.Platform;
+
+/// <summary>A virtual controller that games see (implemented with ViGEm in the app).</summary>
+public interface IVirtualPad : IDisposable
+{
+    VirtualPadType Type { get; }
+    void Update(in OutputPad pad);
+    /// <summary>XInput slot (0-3) if known, else -1.</summary>
+    int UserIndex { get; }
+    /// <summary>Game asked for vibration: (low/large motor, high/small motor) 0..1.</summary>
+    event Action<float, float>? Rumble;
+}
+
+public sealed record Snapshot(
+    PadState Raw, PadState Processed, OutputPad Output, Vec2 GyroRate, bool GyroActive, int Layer, bool TurboOn,
+    string Profile, string? Foreground, DeviceInfo? Device, double LoopHz, double InputHz, bool Connected, bool OutputOn, string Status);
+
+/// <summary>
+/// Runs everything on one high-priority thread: read controller → map → write virtual pad / keys / mouse.
+/// The UI only reads Snapshot and calls the public methods.
+/// </summary>
+public sealed class HiltRuntime : IDisposable
+{
+    private readonly Func<VirtualPadType, IVirtualPad?> _padFactory;
+    private readonly ConcurrentQueue<Action> _jobs = new();
+    private Thread? _thread; private volatile bool _run;
+    private IVirtualPad? _pad;
+    private readonly Sink _sink;
+    private float _rumbleLow, _rumbleHigh; private bool _rumbleDirty;
+    private Snapshot _snap;
+    private readonly object _snapLock = new();
+    private string _status = "Starting…";
+
+    public AppSettings Settings { get; }
+    public ProfileStore Store { get; }
+    public MappingEngine Engine { get; } = new();
+    public SdlGamepadSource Source { get; } = new();
+    public PaddleKeyHook Hook { get; } = new();
+    public PollingMeter InputRate { get; } = new();
+    public StickAnalyzer LeftAnalyzer { get; } = new();
+    public StickAnalyzer RightAnalyzer { get; } = new();
+    public TriggerAnalyzer LtAnalyzer { get; } = new();
+    public TriggerAnalyzer RtAnalyzer { get; } = new();
+    public ButtonTester Tester { get; } = new();
+    public bool Analyzing { get; set; }
+    /// <summary>Updated every 2 s on the engine thread.</summary>
+    public BatteryInfo Battery { get; private set; } = new(-1, "Disconnected", "-");
+    private bool _lowWarned;
+    public Profile Active => Engine.Profile;
+    /// <summary>Raised on the engine thread. UI must marshal to its own thread.</summary>
+    public event Action<string>? Notice;
+    public event Action? ProfileChanged;
+    public event Action<EngineEvent>? EngineEvent;
+
+    public HiltRuntime(AppSettings settings, ProfileStore store, Func<VirtualPadType, IVirtualPad?> padFactory)
+    {
+        Settings = settings; Store = store; _padFactory = padFactory;
+        _sink = new Sink(this);
+        _snap = new Snapshot(default, default, default, default, false, 0, true, "", null, null, 0, 0, false, false, "");
+        Engine.Event += OnEngineEvent;
+        var first = Store.Profiles.FirstOrDefault(p => p.Name == Settings.LastProfile) ?? Store.Profiles.FirstOrDefault() ?? Presets.Default();
+        Engine.SetProfile(first);
+    }
+
+    public Snapshot Snapshot { get { lock (_snapLock) return _snap; } }
+
+    public void Start()
+    {
+        Hook.SetMap(Settings.PaddleKeys);
+        if (Settings.PaddleKeyCapture) Hook.Start();
+        _run = true;
+        _thread = new Thread(Loop) { IsBackground = true, Name = "Hilt engine", Priority = ThreadPriority.Highest };
+        _thread.Start();
+    }
+
+    /// <summary>Run an action on the engine thread (safe place to touch Engine/Source/profile objects).</summary>
+    public void Post(Action a) => _jobs.Enqueue(a);
+
+    public void SwitchProfile(Profile p, bool announce = true) => Post(() =>
+    {
+        Engine.ReleaseAll(_sink);
+        Engine.SetProfile(p);
+        Settings.LastProfile = p.Name;
+        EnsurePad();
+        if (p.Rumble.Feedback) Source.Rumble(0.2f, 0.4f, 80);
+        if (p.Light.Enabled) Source.SetLed(p.Light.R, p.Light.G, p.Light.B);
+        ProfileChanged?.Invoke();
+        if (announce) Notice?.Invoke($"Profile: {p.Name}");
+    });
+
+    /// <summary>User picked a profile by hand: keep it until a different program comes to the front.</summary>
+    public void SelectProfile(Profile p) { _manualFg = _lastFg ?? ""; SwitchProfile(p); }
+    private volatile string? _manualFg, _lastFg;
+
+    public void SetOutputEnabled(bool on) => Post(() =>
+    {
+        Settings.OutputEnabled = on;
+        if (!on) { Engine.ReleaseAll(_sink); _pad?.Dispose(); _pad = null; Source.IgnorePlayerIndex = -1; }
+        else EnsurePad();
+    });
+
+    public void UseDevice(DeviceInfo d) => Post(() => { Settings.PreferredDevicePath = d.Path; Source.PreferredPath = d.Path; Source.Open(d); });
+
+    public void TestRumble() => Post(() => Source.Rumble(0.8f, 0.8f, 400));
+
+    private void EnsurePad()
+    {
+        var want = Settings.OutputEnabled ? Engine.Profile.Output : VirtualPadType.None;
+        if (_pad?.Type == want) return;
+        _pad?.Dispose(); _pad = null;
+        if (want == VirtualPadType.None) { Source.IgnorePlayerIndex = -1; return; }
+        try
+        {
+            Source.MarkVirtualPadCreated();
+            _pad = _padFactory(want);
+            if (_pad != null)
+            {
+                _pad.Rumble += (l, h) => { _rumbleLow = l; _rumbleHigh = h; _rumbleDirty = true; };
+                Source.IgnorePlayerIndex = _pad.UserIndex;
+                _status = $"Virtual {want} pad connected" + (_pad.UserIndex >= 0 ? $" (player {_pad.UserIndex + 1})" : "");
+            }
+        }
+        catch (Exception e)
+        {
+            _pad = null;
+            _status = "Virtual pad unavailable: " + e.Message;
+            Notice?.Invoke("ViGEmBus driver missing? Install it from Setup → Drivers.");
+        }
+    }
+
+    private void Loop()
+    {
+        using var timer = Settings.HighPrecisionTimer ? new HighResTimer() : null;
+        Source.PreferredPath = Settings.PreferredDevicePath;
+        if (!Source.Init()) { _status = "SDL3 failed to start: " + Source.LastError; Notice?.Invoke(_status); }
+        EnsurePad();
+        var sw = Stopwatch.StartNew();
+        double lastFg = 0, lastSnap = 0, lastBat = -10, loopCount = 0, loopT0 = 0, loopHz = 0;
+        PadState raw = default, prevRaw = default;
+        string? fg = null;
+        bool hadDevice = false;
+
+        while (_run)
+        {
+            double now = sw.Elapsed.TotalSeconds;
+            while (_jobs.TryDequeue(out var job)) { try { job(); } catch (Exception e) { Notice?.Invoke("Error: " + e.Message); } }
+
+            bool ok = Source.Poll(ref raw, now);
+            if (ok != hadDevice)
+            {
+                hadDevice = ok;
+                Notice?.Invoke(ok ? $"Connected: {Source.Current?.Name} ({Source.Current?.Mode})" : "Controller disconnected");
+                if (!ok) Engine.ReleaseAll(_sink);
+            }
+            if (Hook.Running) raw.Buttons |= Hook.State;
+
+            if (ok)
+            {
+                if (!Same(raw, prevRaw)) InputRate.Sample(now);
+                prevRaw = raw;
+                if (Analyzing)
+                {
+                    LeftAnalyzer.Add(raw.LeftStick); RightAnalyzer.Add(raw.RightStick);
+                    LtAnalyzer.Add(raw.LeftTrigger); RtAnalyzer.Add(raw.RightTrigger);
+                    Tester.Add(raw.Buttons, now);
+                }
+                Engine.Update(raw, now, _sink);
+            }
+
+            if (_rumbleDirty)
+            {
+                _rumbleDirty = false;
+                var r = Engine.Profile.Rumble;
+                if (r.Passthrough) Source.Rumble(_rumbleLow * r.Strength * r.LowFreqScale, _rumbleHigh * r.Strength * r.HighFreqScale, 2000);
+            }
+
+            if (now - lastBat > 2)
+            {
+                lastBat = now;
+                Battery = Source.Battery();
+                if (Settings.LowBatteryWarning && Battery.Percent is > 0 and <= 15 && Battery.State == "OnBattery")
+                { if (!_lowWarned) { _lowWarned = true; Notice?.Invoke($"Controller battery low ({Battery.Percent}%)"); } }
+                else if (Battery.Percent > 25) _lowWarned = false;
+            }
+
+            if (now - lastFg > 0.5)
+            {
+                lastFg = now;
+                fg = Foreground.ProcessName();
+                _lastFg = fg;
+                if (_manualFg != null && fg != _manualFg && fg != null && !fg.Equals("Hilt.exe", StringComparison.OrdinalIgnoreCase)) _manualFg = null;
+                if (_manualFg == null && Settings.AutoSwitchProfiles && fg != null && !fg.Equals("Hilt.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    var target = Store.ForProcess(fg) ?? Store.Profiles.FirstOrDefault(p => p.Name == "Default");
+                    if (target != null && target != Engine.Profile && (Store.ForProcess(fg) != null || Engine.Profile.Games.Count > 0))
+                        SwitchProfile(target, Settings.ShowOverlayOnSwitch);
+                }
+            }
+
+            loopCount++;
+            if (now - loopT0 >= 1) { loopHz = loopCount / (now - loopT0); loopCount = 0; loopT0 = now; }
+            if (now - lastSnap > 1.0 / 120)
+            {
+                lastSnap = now;
+                var s = new Snapshot(Engine.LastRaw, Engine.LastProcessed, Engine.LastOutput, Engine.LastGyroRate, Engine.GyroActive,
+                    Engine.ActiveLayer, Engine.TurboEnabled, Engine.Profile.Name, fg, Source.Current, loopHz,
+                    InputRate.Stale(now) ? 0 : InputRate.Hz, ok, _pad != null, _status);
+                lock (_snapLock) _snap = s;
+            }
+            Thread.Sleep(Settings.TickHz >= 1000 ? 1 : Math.Max(1, 1000 / Math.Max(60, Settings.TickHz)));
+        }
+        Engine.ReleaseAll(_sink);
+        _pad?.Dispose(); _pad = null;
+        Source.Dispose();
+    }
+
+    private static bool Same(in PadState a, in PadState b) =>
+        a.Buttons == b.Buttons && a.LeftStick.X == b.LeftStick.X && a.LeftStick.Y == b.LeftStick.Y &&
+        a.RightStick.X == b.RightStick.X && a.RightStick.Y == b.RightStick.Y &&
+        a.LeftTrigger == b.LeftTrigger && a.RightTrigger == b.RightTrigger && a.Gyro.X == b.Gyro.X && a.Gyro.Y == b.Gyro.Y;
+
+    private void OnEngineEvent(EngineEvent e)
+    {
+        switch (e)
+        {
+            case Core.Engine.EngineEvent.ProfileNext:
+            case Core.Engine.EngineEvent.ProfilePrev:
+            {
+                var list = Store.Profiles; if (list.Count == 0) break;
+                int i = list.IndexOf(Engine.Profile);
+                i = (i + (e == Core.Engine.EngineEvent.ProfileNext ? 1 : -1) + list.Count) % list.Count;
+                SelectProfile(list[i]);
+                break;
+            }
+            case Core.Engine.EngineEvent.GyroToggled: Notice?.Invoke("Gyro toggled"); Source.Rumble(0.1f, 0.3f, 60); break;
+            case Core.Engine.EngineEvent.TurboToggled: Notice?.Invoke(Engine.TurboEnabled ? "Turbo ON" : "Turbo OFF"); break;
+            case Core.Engine.EngineEvent.LayerChanged: Notice?.Invoke(Engine.ActiveLayer == 0 ? "Base layer" : $"Layer {Engine.ActiveLayer}"); break;
+            case Core.Engine.EngineEvent.GyroCalibrateEnd:
+                Notice?.Invoke($"Gyro calibrated ({Engine.Gyro.Bias.X:0.00}, {Engine.Gyro.Bias.Y:0.00}, {Engine.Gyro.Bias.Z:0.00})");
+                Store.Save(Engine.Profile);
+                break;
+        }
+        EngineEvent?.Invoke(e);
+    }
+
+    public void Dispose()
+    {
+        _run = false;
+        _thread?.Join(1500);
+        Hook.Dispose();
+    }
+
+    private sealed class Sink : IOutputSink
+    {
+        private readonly HiltRuntime _r;
+        public Sink(HiltRuntime r) => _r = r;
+        public void SetPad(in OutputPad pad) => _r._pad?.Update(pad);
+        public void Key(ushort vk, bool down) => InputInjector.Key(vk, down);
+        public void MouseButton(int b, bool down) => InputInjector.MouseButton(b, down);
+        public void MouseMove(int dx, int dy) => InputInjector.MouseMove(dx, dy);
+        public void Wheel(int n) => InputInjector.Wheel(n);
+    }
+}

@@ -1,0 +1,346 @@
+using Hilt.Core.Model;
+using Hilt.Core.Processing;
+
+namespace Hilt.Core.Engine;
+
+public enum EngineEvent { ProfileNext, ProfilePrev, GyroToggled, GyroCalibrateStart, GyroCalibrateEnd, TurboToggled, LayerChanged, OverlayToggle }
+
+/// <summary>
+/// The heart of Hilt: raw Saber Plus state in → processed virtual pad + keyboard/mouse out.
+/// Run Update() once per input sample (up to 1000 Hz).
+/// </summary>
+public sealed class MappingEngine
+{
+    private const double PulseTime = 0.05;
+
+    private sealed class BtnState
+    {
+        public bool Down; public double DownAt, UpAt;
+        public bool HoldFired; public bool ToggledOn;
+        public double PulseUntil; public ActionBinding? Pulse; public bool PulseHeld; // second-press double tap held
+        public ActionBinding? Active;      // binding currently held because of this button
+        public bool PendingTap;            // waiting to see if a double-tap follows
+    }
+
+    private readonly Dictionary<Btn, BtnState> _st = new();
+    private readonly StickProcessor _ls = new(), _rs = new();
+    private readonly TriggerProcessor _lt = new(), _rt = new();
+    public GyroProcessor Gyro { get; } = new();
+    private readonly FlickStick _flick = new();
+    private readonly MacroRunner _macros = new();
+    private readonly HashSet<ushort> _keysDown = new();
+    private readonly HashSet<int> _mouseDown = new();
+    private readonly HashSet<ActionBinding> _edgeSeen = new();
+    private double _last = -1;
+    private int _toggledLayer; // 0 = none
+    private bool _gyroToggle, _gyroBtnPrev;
+    private bool _gyroOffByUser;
+    private float _wasdRem;
+
+    public Profile Profile { get; private set; } = new();
+    public bool TurboEnabled { get; set; } = true;
+    public int ActiveLayer { get; private set; }
+    public PadState LastRaw { get; private set; }
+    public PadState LastProcessed { get; private set; }
+    public OutputPad LastOutput { get; private set; }
+    public Vec2 LastGyroRate { get; private set; }
+    public bool GyroActive { get; private set; }
+    public event Action<EngineEvent>? Event;
+
+    public void SetProfile(Profile p)
+    {
+        Profile = p;
+        Gyro.Bias = p.Gyro.Bias.Length > 0 ? p.Gyro.Bias : Gyro.Bias;
+        _ls.Reset(); _rs.Reset(); _toggledLayer = 0;
+        foreach (var s in _st.Values) { s.ToggledOn = false; s.Active = null; s.PendingTap = false; }
+        _macros.StopAll();
+    }
+
+    public void Update(PadState raw, double now, IOutputSink sink)
+    {
+        float dt = _last < 0 ? 0.001f : (float)Math.Clamp(now - _last, 0.0001, 0.1);
+        _last = now;
+        LastRaw = raw;
+        var p = Profile;
+
+        // ---------- pre-mapping input fixes ----------
+        if (p.NintendoLayout)
+        {
+            var b = raw.Buttons;
+            raw.Set(Btn.A, (b & Btn.B) != 0); raw.Set(Btn.B, (b & Btn.A) != 0);
+            raw.Set(Btn.X, (b & Btn.Y) != 0); raw.Set(Btn.Y, (b & Btn.X) != 0);
+        }
+        if (p.DPadNoDiagonals)
+        {
+            bool v = raw.Has(Btn.DUp) || raw.Has(Btn.DDown), h = raw.Has(Btn.DLeft) || raw.Has(Btn.DRight);
+            if (v && h) { raw.Set(Btn.DLeft, false); raw.Set(Btn.DRight, false); }
+        }
+
+        // ---------- analog ----------
+        var (ltv, ltd) = _lt.Process(raw.LeftTrigger, p.LeftTrigger);
+        var (rtv, rtd) = _rt.Process(raw.RightTrigger, p.RightTrigger);
+        raw.Set(Btn.LTDigital, ltd); raw.Set(Btn.RTDigital, rtd);
+
+        var ls = _ls.Process(raw.LeftStick, p.LeftStick, dt, now);
+        var rs = _rs.Process(raw.RightStick, p.RightStick, dt, now);
+
+        Gyro.Observe(raw, p.Gyro, now);
+        var rate = raw.HasMotion ? Gyro.TurnRate(raw, p.Gyro) : default;
+        LastGyroRate = rate;
+        if (raw.HasMotion) raw.Buttons |= GyroProcessor.Gestures(rate, p.Gyro);
+
+        // ---------- layers (resolved from the base map) ----------
+        int momentary = 0;
+        foreach (var (src, map) in p.Map)
+            if (map.Tap.Kind == ActionKind.Layer && raw.Has(src)) momentary = map.Tap.Layer;
+        ActiveLayer = momentary != 0 ? momentary : _toggledLayer;
+
+        // ---------- buttons ----------
+        var active = new List<ActionBinding>();
+        foreach (var src in Buttons.Physical)
+        {
+            var map = Resolve(src, p);
+            if (!_st.TryGetValue(src, out var s)) _st[src] = s = new BtnState();
+            bool down = raw.Has(src);
+            if (map is null) { s.Down = down; continue; }
+            StepButton(src, s, map, down, now, active);
+        }
+
+        // ---------- collect actions ----------
+        Btn padBtn = Btn.None; float extraLt = 0, extraRt = 0;
+        var wantKeys = new HashSet<ushort>(); var wantMouse = new HashSet<int>();
+        bool gyroHeldAction = false;
+        var nowSeen = new HashSet<ActionBinding>();
+        foreach (var a in active)
+        {
+            bool edge = !_edgeSeen.Contains(a);
+            nowSeen.Add(a);
+            switch (a.Kind)
+            {
+                case ActionKind.Button: padBtn |= a.Buttons; extraLt = Math.Max(extraLt, a.LeftTrigger); extraRt = Math.Max(extraRt, a.RightTrigger); break;
+                case ActionKind.Key: foreach (var k in a.Keys) wantKeys.Add(k); break;
+                case ActionKind.MouseButton: wantMouse.Add(a.MouseButton); break;
+                case ActionKind.MouseWheel: if (edge) sink.Wheel(a.Wheel); break;
+                case ActionKind.Macro:
+                    if (edge && a.Macro is not null)
+                    {
+                        var m = p.Macros.FirstOrDefault(x => x.Name == a.Macro);
+                        if (m is not null)
+                        {
+                            if (m.Mode == MacroMode.Toggle && _macros.IsRunning(m.Name)) _macros.Stop(m.Name);
+                            else _macros.Start(m, now, m.Mode != MacroMode.Once);
+                        }
+                    }
+                    break;
+                case ActionKind.LayerToggle:
+                    if (edge) { _toggledLayer = _toggledLayer == a.Layer ? 0 : a.Layer; Event?.Invoke(EngineEvent.LayerChanged); }
+                    break;
+                case ActionKind.ProfileNext: if (edge) Event?.Invoke(EngineEvent.ProfileNext); break;
+                case ActionKind.ProfilePrev: if (edge) Event?.Invoke(EngineEvent.ProfilePrev); break;
+                case ActionKind.GyroToggle: if (edge) { _gyroOffByUser = !_gyroOffByUser; Event?.Invoke(EngineEvent.GyroToggled); } break;
+                case ActionKind.GyroCalibrate:
+                    gyroHeldAction = true;
+                    if (edge) { Gyro.BeginCalibration(); Event?.Invoke(EngineEvent.GyroCalibrateStart); }
+                    break;
+                case ActionKind.TurboToggle: if (edge) { TurboEnabled = !TurboEnabled; Event?.Invoke(EngineEvent.TurboToggled); } break;
+                case ActionKind.Overlay: if (edge) Event?.Invoke(EngineEvent.OverlayToggle); break;
+            }
+        }
+        // Macros stop on release for WhileHeld mode
+        foreach (var gone in _edgeSeen.Where(a => !nowSeen.Contains(a) && a.Kind == ActionKind.Macro && a.Macro != null))
+        {
+            var m = p.Macros.FirstOrDefault(x => x.Name == gone.Macro);
+            if (m?.Mode == MacroMode.WhileHeld) _macros.Stop(m.Name);
+        }
+        if (!gyroHeldAction && Gyro.IsCalibrating) { Gyro.EndCalibration(); p.Gyro.Bias = Gyro.Bias; Event?.Invoke(EngineEvent.GyroCalibrateEnd); }
+        _edgeSeen.Clear(); _edgeSeen.UnionWith(nowSeen);
+
+        var (mBtn, mKeys, mL, mR) = _macros.Step(now);
+        padBtn |= mBtn; wantKeys.UnionWith(mKeys);
+
+        // ---------- sticks: output routing ----------
+        if (p.LeftStick.Swap ^ p.RightStick.Swap) (ls, rs) = (rs, ls);
+        var outL = default(Vec2); var outR = default(Vec2);
+        int mouseDx = 0, mouseDy = 0;
+        RouteStick(ls, p.LeftStick, ref outL, ref padBtn, wantKeys, ref mouseDx, ref mouseDy, dt, isLeft: true);
+        if (p.FlickStick.Enabled) mouseDx += _flick.Step(rs, p.FlickStick, dt);
+        else RouteStick(rs, p.RightStick, ref outR, ref padBtn, wantKeys, ref mouseDx, ref mouseDy, dt, isLeft: false);
+        if (mL.HasValue) outL = mL.Value;
+        if (mR.HasValue) outR = mR.Value;
+
+        // ---------- gyro ----------
+        var g = p.Gyro;
+        bool gyroOn = g.Output != GyroOutput.Off && raw.HasMotion && !_gyroOffByUser;
+        if (gyroOn)
+        {
+            bool held = raw.Has(g.ActivationButton);
+            if (g.Activation == GyroActivation.Toggle && held && !_gyroBtnPrev) _gyroToggle = !_gyroToggle;
+            _gyroBtnPrev = held;
+            gyroOn = g.Activation switch
+            {
+                GyroActivation.Always => true,
+                GyroActivation.WhileHeld => held,
+                GyroActivation.DisableWhileHeld => !held,
+                GyroActivation.Toggle => _gyroToggle,
+                _ => false,
+            };
+        }
+        GyroActive = gyroOn;
+        if (gyroOn)
+        {
+            switch (g.Output)
+            {
+                case GyroOutput.Mouse: { var (dx, dy) = Gyro.ToMouse(rate, g, dt); mouseDx += dx; mouseDy += dy; break; }
+                case GyroOutput.RightStick: outR = Mix(outR, GyroProcessor.ToStick(rate, g), g.MixWithStick); break;
+                case GyroOutput.LeftStick: outL = Mix(outL, GyroProcessor.ToStick(rate, g), g.MixWithStick); break;
+            }
+        }
+
+        // ---------- triggers ----------
+        bool ltRemapped = p.Map.ContainsKey(Btn.LTDigital) || LayerHas(Btn.LTDigital);
+        bool rtRemapped = p.Map.ContainsKey(Btn.RTDigital) || LayerHas(Btn.RTDigital);
+        float outLt = Math.Max(ltRemapped ? 0 : ltv, extraLt);
+        float outRt = Math.Max(rtRemapped ? 0 : rtv, extraRt);
+
+        // ---------- emit ----------
+        var o = new OutputPad
+        {
+            Buttons = padBtn & Buttons.XboxMask,
+            LeftStick = Clamp(outL), RightStick = Clamp(outR),
+            LeftTrigger = outLt, RightTrigger = outRt,
+        };
+        if (p.Output != VirtualPadType.None) sink.SetPad(o);
+        LastOutput = o;
+        LastProcessed = raw with { LeftStick = ls, RightStick = rs, LeftTrigger = ltv, RightTrigger = rtv };
+
+        foreach (var k in _keysDown.Where(k => !wantKeys.Contains(k)).ToList()) { sink.Key(k, false); _keysDown.Remove(k); }
+        foreach (var k in wantKeys.Where(k => !_keysDown.Contains(k))) { sink.Key(k, true); _keysDown.Add(k); }
+        foreach (var m in _mouseDown.Where(m => !wantMouse.Contains(m)).ToList()) { sink.MouseButton(m, false); _mouseDown.Remove(m); }
+        foreach (var m in wantMouse.Where(m => !_mouseDown.Contains(m))) { sink.MouseButton(m, true); _mouseDown.Add(m); }
+        if (mouseDx != 0 || mouseDy != 0) sink.MouseMove(mouseDx, mouseDy);
+    }
+
+    /// <summary>Release everything (call when pausing or exiting).</summary>
+    public void ReleaseAll(IOutputSink sink)
+    {
+        foreach (var k in _keysDown) sink.Key(k, false);
+        foreach (var m in _mouseDown) sink.MouseButton(m, false);
+        _keysDown.Clear(); _mouseDown.Clear(); _macros.StopAll();
+        sink.SetPad(default);
+    }
+
+    private bool LayerHas(Btn b) => ActiveLayer > 0 && ActiveLayer <= Profile.Layers.Count && Profile.Layers[ActiveLayer - 1].Map.ContainsKey(b);
+
+    private ButtonMap? Resolve(Btn src, Profile p)
+    {
+        if (ActiveLayer > 0 && ActiveLayer <= p.Layers.Count && p.Layers[ActiveLayer - 1].Map.TryGetValue(src, out var lm)) return lm;
+        if (p.Map.TryGetValue(src, out var m)) return m;
+        if ((src & Buttons.XboxMask) != 0) return DefaultMaps.GetValueOrDefault(src);
+        return null; // extras do nothing until you assign them
+    }
+
+    private static readonly Dictionary<Btn, ButtonMap> DefaultMaps =
+        Buttons.Physical.Where(b => (b & Buttons.XboxMask) != 0).ToDictionary(b => b, b => new ButtonMap { Tap = ActionBinding.Pad(b) });
+
+    private void StepButton(Btn src, BtnState s, ButtonMap map, bool down, double now, List<ActionBinding> active)
+    {
+        bool pressed = down && !s.Down, released = !down && s.Down;
+        s.Down = down;
+        bool simple = map.Hold is null && map.DoubleTap is null;
+
+        if (simple)
+        {
+            if (map.Toggle)
+            {
+                if (pressed) s.ToggledOn = !s.ToggledOn;
+                if (s.ToggledOn) Add(map.Tap);
+                return;
+            }
+            if (down)
+            {
+                if (pressed) s.DownAt = now;
+                if (map.TurboHz > 0 && TurboEnabled && map.Tap.Kind is ActionKind.Button or ActionKind.Key or ActionKind.MouseButton)
+                {
+                    double period = 1.0 / map.TurboHz;
+                    if (((now - s.DownAt) % period) < period * 0.5) Add(map.Tap);
+                }
+                else Add(map.Tap);
+            }
+            return;
+        }
+
+        // ---- complex: tap / hold / double-tap ----
+        if (pressed)
+        {
+            s.DownAt = now; s.HoldFired = false;
+            if (s.PendingTap && map.DoubleTap is not null && now - s.UpAt <= map.DoubleTapWindow)
+            {
+                s.PendingTap = false; s.PulseHeld = true; s.Pulse = map.DoubleTap;
+            }
+        }
+        if (down)
+        {
+            if (s.PulseHeld && s.Pulse is not null) { Add(s.Pulse); return; }
+            if (map.Hold is not null && now - s.DownAt >= map.HoldTime) { s.HoldFired = true; Add(map.Hold); }
+            else if (map.Hold is null && map.DoubleTap is not null && !s.PendingTap)
+            {
+                // no hold binding: tap action can act as "hold" when the user keeps it pressed past the window
+                if (now - s.DownAt >= map.DoubleTapWindow) Add(map.Tap);
+            }
+            return;
+        }
+        if (released)
+        {
+            s.UpAt = now;
+            if (s.PulseHeld) { s.PulseHeld = false; s.Pulse = null; return; }
+            if (s.HoldFired) return;
+            if (map.Hold is null && map.DoubleTap is not null && now - s.DownAt >= map.DoubleTapWindow) return;
+            if (map.DoubleTap is not null) s.PendingTap = true;
+            else { s.Pulse = map.Tap; s.PulseUntil = now + PulseTime; }
+        }
+        if (s.PendingTap && map.DoubleTap is not null && now - s.UpAt > map.DoubleTapWindow)
+        {
+            s.PendingTap = false; s.Pulse = map.Tap; s.PulseUntil = now + PulseTime;
+        }
+        if (s.Pulse is not null && !s.PulseHeld)
+        {
+            if (now <= s.PulseUntil) Add(s.Pulse); else s.Pulse = null;
+        }
+
+        void Add(ActionBinding a) { if (!a.IsNone) active.Add(a); }
+    }
+
+    private void RouteStick(Vec2 v, StickSettings s, ref Vec2 stickOut, ref Btn pad, HashSet<ushort> keys, ref int mdx, ref int mdy, float dt, bool isLeft)
+    {
+        switch (s.Output)
+        {
+            case StickOutput.Stick: stickOut = v; break;
+            case StickOutput.Off: break;
+            case StickOutput.DPad:
+                if (v.Y > 0.5f) pad |= Btn.DUp; if (v.Y < -0.5f) pad |= Btn.DDown;
+                if (v.X < -0.5f) pad |= Btn.DLeft; if (v.X > 0.5f) pad |= Btn.DRight;
+                break;
+            case StickOutput.Wasd:
+            case StickOutput.Arrows:
+            {
+                // Analog-ish keys: pulse-width modulate partial deflection so movement speed still varies.
+                bool arrows = s.Output == StickOutput.Arrows;
+                if (isLeft) _wasdRem = (_wasdRem + dt * 20f) % 1f;
+                float ph = _wasdRem;
+                bool On(float a) => a > 0.85f || (a > 0.3f && ph < a);
+                if (On(v.Y)) keys.Add(arrows ? (ushort)0x26 : (ushort)0x57);
+                if (On(-v.Y)) keys.Add(arrows ? (ushort)0x28 : (ushort)0x53);
+                if (On(-v.X)) keys.Add(arrows ? (ushort)0x25 : (ushort)0x41);
+                if (On(v.X)) keys.Add(arrows ? (ushort)0x27 : (ushort)0x44);
+                break;
+            }
+            case StickOutput.Mouse:
+                mdx += (int)MathF.Round(v.X * s.MouseSpeed * dt);
+                mdy += (int)MathF.Round(-v.Y * s.MouseSpeed * dt);
+                break;
+        }
+    }
+
+    private static Vec2 Mix(Vec2 stick, Vec2 gyro, bool mix) => mix ? stick + gyro : (gyro.Length > 0 ? gyro : stick);
+    private static Vec2 Clamp(Vec2 v) { float m = v.Length; return m > 1f ? v * (1f / m) : v; }
+}

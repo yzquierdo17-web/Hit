@@ -1,0 +1,210 @@
+using System.Text.Json.Serialization;
+
+namespace Hilt.Core.Model;
+
+public enum DeadzoneShape { Radial, Axial, ScaledRadial, Cross }
+public enum CurveKind { Linear, Exponential, Dynamic, Aggressive, Precise, Custom }
+public enum Gate { Circle, Square }
+
+public sealed class StickSettings
+{
+    public float InnerDeadzone { get; set; } = 0.04f;
+    public float OuterDeadzone { get; set; } = 0.02f;
+    /// <summary>Lifts small outputs past the game's own built-in deadzone (e.g. CoD ~0.1).</summary>
+    public float AntiDeadzone { get; set; } = 0f;
+    public DeadzoneShape Shape { get; set; } = DeadzoneShape.ScaledRadial;
+    public CurveKind Curve { get; set; } = CurveKind.Linear;
+    public float Exponent { get; set; } = 2.0f;
+    /// <summary>8-point custom curve: output at input 1/8 .. 8/8.</summary>
+    public float[] CustomCurve { get; set; } = { 0.125f, 0.25f, 0.375f, 0.5f, 0.625f, 0.75f, 0.875f, 1f };
+    public float Sensitivity { get; set; } = 1f;
+    public Gate Gate { get; set; } = Gate.Circle;
+    public bool InvertX { get; set; }
+    public bool InvertY { get; set; }
+    /// <summary>Anti-shake: One-Euro filter min cutoff in Hz (0 = off). Removes jitter, keeps fast flicks sharp.</summary>
+    public float AntiShake { get; set; } = 0f;
+    /// <summary>RC filter: one-pole low-pass cutoff in Hz (0 = off). Smooths tension/snap-back ringing.</summary>
+    public float RcFilterHz { get; set; } = 0f;
+    /// <summary>Stops the stick "bouncing" past center when it's released quickly.</summary>
+    public bool SnapbackGuard { get; set; } = true;
+    /// <summary>Lock to 8 directions (for menus or retro games).</summary>
+    public bool EightWay { get; set; }
+    /// <summary>Swap this stick's output to the other side.</summary>
+    public bool Swap { get; set; }
+    /// <summary>Output the stick as WASD (left) or mouse (right) instead of a stick.</summary>
+    public StickOutput Output { get; set; } = StickOutput.Stick;
+    public float MouseSpeed { get; set; } = 1200f; // px/s at full deflection
+    /// <summary>Calibration: measured center offset and range, set by the calibration wizard.</summary>
+    public Vec2 CenterOffset { get; set; }
+    public float RangeScale { get; set; } = 1f;
+}
+
+public enum StickOutput { Stick, Wasd, Arrows, Mouse, DPad, Off }
+
+public sealed class TriggerSettings
+{
+    public float Deadzone { get; set; } = 0.02f;
+    /// <summary>Output hits 100% at this press amount (hair trigger when low).</summary>
+    public float MaxAt { get; set; } = 0.98f;
+    public CurveKind Curve { get; set; } = CurveKind.Linear;
+    public float Exponent { get; set; } = 1.5f;
+    /// <summary>Instant mode: anything over Threshold becomes 100% (best for FPS when the switch is in analog mode).</summary>
+    public bool Instant { get; set; }
+    public float Threshold { get; set; } = 0.08f;
+    /// <summary>Rapid trigger: re-fires as soon as you lift by RapidDistance, without fully releasing.</summary>
+    public bool Rapid { get; set; }
+    public float RapidDistance { get; set; } = 0.06f;
+}
+
+public enum GyroOutput { Off, RightStick, LeftStick, Mouse }
+public enum GyroActivation { Always, WhileHeld, Toggle, DisableWhileHeld }
+public enum GyroSpace { Local, Player, World }
+
+public sealed class GyroSettings
+{
+    public GyroOutput Output { get; set; } = GyroOutput.Off;
+    public GyroActivation Activation { get; set; } = GyroActivation.WhileHeld;
+    /// <summary>Button that controls activation (default: LT, i.e. gyro while aiming).</summary>
+    public Btn ActivationButton { get; set; } = Btn.LTDigital;
+    public GyroSpace Space { get; set; } = GyroSpace.Player;
+    /// <summary>Degrees/second of rotation that maps to a full stick (stick mode).</summary>
+    public float StickFullScaleDps { get; set; } = 180f;
+    /// <summary>Mouse: pixels per degree of rotation.</summary>
+    public float MouseSensitivity { get; set; } = 12f;
+    public float VerticalScale { get; set; } = 1f;
+    public bool InvertX { get; set; }
+    public bool InvertY { get; set; }
+    /// <summary>Rotation below this (dps) is reduced smoothly — kills hand tremor.</summary>
+    public float Tightening { get; set; } = 3f;
+    public float Deadzone { get; set; } = 0.5f;
+    /// <summary>Acceleration: speeds above LowSpeed get scaled up to AccelMultiplier at HighSpeed.</summary>
+    public float AccelMultiplier { get; set; } = 1f;
+    public float LowSpeed { get; set; } = 20f;
+    public float HighSpeed { get; set; } = 160f;
+    /// <summary>Small extra smoothing only for slow motion (dps threshold).</summary>
+    public float SmoothBelow { get; set; } = 6f;
+    /// <summary>Adds gyro on top of the stick instead of replacing it.</summary>
+    public bool MixWithStick { get; set; } = true;
+    /// <summary>Anti-deadzone for gyro-to-stick so tiny motion still moves in-game.</summary>
+    public float StickAntiDeadzone { get; set; } = 0.12f;
+    /// <summary>Gyro gesture buttons (GyroUp/Down/Left/Right) fire above this speed.</summary>
+    public float GestureThresholdDps { get; set; } = 250f;
+    public bool AutoCalibrate { get; set; } = true;
+    public Vec3 Bias { get; set; }
+}
+
+public sealed class FlickStickSettings
+{
+    public bool Enabled { get; set; }
+    /// <summary>How much the game turns per full mouse... expressed as pixels for a 360 turn when output is mouse.</summary>
+    public float PixelsPer360 { get; set; } = 6000f;
+    public float FlickTime { get; set; } = 0.1f;
+    public float Threshold { get; set; } = 0.9f;
+}
+
+public enum ActionKind { None, Button, Key, MouseButton, MouseWheel, Macro, Layer, LayerToggle, ProfileNext, ProfilePrev, GyroToggle, GyroCalibrate, TurboToggle, Overlay }
+
+/// <summary>What a source button does. Hold/double-tap/long-press variants are supported.</summary>
+public sealed class ActionBinding
+{
+    public ActionKind Kind { get; set; } = ActionKind.Button;
+    public Btn Buttons { get; set; }            // Button: one or more pad buttons (combos)
+    public float LeftTrigger { get; set; }       // Button: can also press triggers (0..1)
+    public float RightTrigger { get; set; }
+    public ushort[] Keys { get; set; } = Array.Empty<ushort>(); // Key: Windows virtual-key codes (combo)
+    public int MouseButton { get; set; }         // 1=L 2=R 3=M 4=X1 5=X2
+    public int Wheel { get; set; }               // +/- notches per press
+    public string? Macro { get; set; }           // Macro name
+    public int Layer { get; set; }               // Layer index (1..3)
+    public static ActionBinding Pad(Btn b) => new() { Kind = ActionKind.Button, Buttons = b };
+    public static ActionBinding Key(params ushort[] k) => new() { Kind = ActionKind.Key, Keys = k };
+    [JsonIgnore] public bool IsNone => Kind == ActionKind.None;
+}
+
+public sealed class ButtonMap
+{
+    public ActionBinding Tap { get; set; } = new() { Kind = ActionKind.None };
+    /// <summary>Optional: fires when held longer than HoldTime instead of Tap.</summary>
+    public ActionBinding? Hold { get; set; }
+    /// <summary>Optional: fires on double-tap.</summary>
+    public ActionBinding? DoubleTap { get; set; }
+    public float HoldTime { get; set; } = 0.3f;
+    public float DoubleTapWindow { get; set; } = 0.25f;
+    /// <summary>Turbo: repeat at this rate while held (0 = off).</summary>
+    public float TurboHz { get; set; }
+    /// <summary>Toggle: first press holds, second press releases.</summary>
+    public bool Toggle { get; set; }
+}
+
+public sealed class Layer
+{
+    public string Name { get; set; } = "Shift";
+    /// <summary>Only buttons listed here change in this layer; everything else falls through to base.</summary>
+    public Dictionary<Btn, ButtonMap> Map { get; set; } = new();
+}
+
+public enum MacroStepKind { Press, Release, Tap, Wait, Key, KeyUp, KeyDown, Stick }
+public sealed class MacroStep
+{
+    public MacroStepKind Kind { get; set; }
+    public Btn Button { get; set; }
+    public ushort Key { get; set; }
+    public int Ms { get; set; } = 30;
+    public bool RightStick { get; set; }
+    public float X { get; set; }
+    public float Y { get; set; }
+}
+public enum MacroMode { Once, WhileHeld, Toggle }
+public sealed class Macro
+{
+    public string Name { get; set; } = "Macro";
+    public MacroMode Mode { get; set; } = MacroMode.Once;
+    public List<MacroStep> Steps { get; set; } = new();
+}
+
+public sealed class RumbleSettings
+{
+    /// <summary>Pass the game's vibration through to the controller.</summary>
+    public bool Passthrough { get; set; } = true;
+    public float Strength { get; set; } = 1f;
+    public float LowFreqScale { get; set; } = 1f;
+    public float HighFreqScale { get; set; } = 1f;
+    /// <summary>Extra: buzz briefly when you switch profile/layer.</summary>
+    public bool Feedback { get; set; } = true;
+}
+
+public sealed class LightSettings
+{
+    /// <summary>Only works in modes where Windows can set the LED (DS4 mode). Otherwise use the Leadjoy app.</summary>
+    public bool Enabled { get; set; }
+    public byte R { get; set; } = 140;
+    public byte G { get; set; } = 60;
+    public byte B { get; set; } = 255;
+    public bool BatteryColor { get; set; }
+}
+
+public enum VirtualPadType { Xbox360, DualShock4, None }
+
+public sealed class Profile
+{
+    public string Name { get; set; } = "Default";
+    /// <summary>Process names (e.g. "cod.exe") that switch to this profile automatically.</summary>
+    public List<string> Games { get; set; } = new();
+    public VirtualPadType Output { get; set; } = VirtualPadType.Xbox360;
+    public StickSettings LeftStick { get; set; } = new();
+    public StickSettings RightStick { get; set; } = new();
+    public TriggerSettings LeftTrigger { get; set; } = new();
+    public TriggerSettings RightTrigger { get; set; } = new();
+    public GyroSettings Gyro { get; set; } = new();
+    public FlickStickSettings FlickStick { get; set; } = new();
+    public Dictionary<Btn, ButtonMap> Map { get; set; } = new();
+    public List<Layer> Layers { get; set; } = new();
+    public List<Macro> Macros { get; set; } = new();
+    public RumbleSettings Rumble { get; set; } = new();
+    public LightSettings Light { get; set; } = new();
+    /// <summary>Restrict D-pad to 4 directions (stops accidental diagonals).</summary>
+    public bool DPadNoDiagonals { get; set; }
+    /// <summary>Swap A/B and X/Y (Nintendo layout).</summary>
+    public bool NintendoLayout { get; set; }
+    public string Notes { get; set; } = "";
+}

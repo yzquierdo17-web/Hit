@@ -1,0 +1,70 @@
+# Hilt — companion software for the Leadjoy Saber Plus
+
+Hilt is a Windows app that sits between your Saber Plus and your games. It reads the controller (wired, R10 2.4 GHz dongle, or Bluetooth, in any of its modes), runs everything through a 1000 Hz engine, and hands games a clean virtual Xbox 360 or DualShock 4 controller plus keyboard and mouse output where you want it.
+
+The official Leadjoy app still handles firmware updates and the profiles stored on the controller. Hilt works on top of whatever the controller sends, so the two don't conflict.
+
+## What it does
+
+**Buttons**
+- Remap every button, including the 2 back buttons, the 2 extra top shoulder buttons, C, and the LT/RT "clicks"
+- Each button can send a controller button or combo, keyboard keys or combos, mouse buttons, the mouse wheel, a macro, a layer shift, or a Hilt action (next/previous profile, gyro on/off, gyro calibrate, turbo on/off, overlay)
+- Separate tap, hold and double-tap actions on every button, plus turbo (1–30 Hz) and toggle
+- 3 shift layers that you can hold or toggle
+- Gyro gestures as buttons: flick the controller up, down, left or right
+
+**Sticks** (built for the JS13 Pro TMR sticks)
+- Inner, outer and anti-deadzone, in 4 deadzone shapes
+- Curves: linear, exponential, dynamic, aggressive, precise, or a custom 8-point curve, with a live curve preview
+- Circle or square gate, sensitivity, invert, swap, and 8-way snapping
+- Anti-shake (One-Euro filter), an RC low-pass filter, and a snap-back guard
+- Any stick can output as a stick, WASD, arrow keys, mouse or D-pad
+- Calibration wizard that measures centre drift and range
+
+**Triggers**
+- Deadzone and hair trigger ("full at"), curves, and an adjustable click point
+- Instant mode (0 or 100%) and rapid trigger, which re-fires without a full release
+
+**Gyro** (Switch or DS4 mode)
+- Gyro to right stick, left stick or mouse
+- Active always, while held, toggled, or ratchet (off while held)
+- Player, world or local space, plus tightening, smoothing, acceleration and an anti-deadzone
+- Manual and automatic bias calibration
+- Flick stick
+
+**Macros**
+- A plain-text step language (`tap B 40`, `wait 90`, `key F 30`, `stick R 0.5 -1 120` …)
+- Run once, repeat while held, or toggle
+
+**Profiles**
+- Presets: Default, Call of Duty (BO6 / MW4 / Warzone), Delta Force, Gyro Aim, Racing, and Desktop mouse
+- Switches profile automatically based on the game in front (`cod.exe`, wildcards allowed)
+- Import and export profiles as JSON, and duplicate them
+- Rumble passthrough with per-motor strength, and DS4-mode light colour
+
+**Tools**
+- Live controller view showing raw input next to processed output
+- Stick circularity and drift tests with suggested deadzones, trigger range test, button press and switch-bounce (double-click fault) detector
+- Input rate meter (about 1000/s wired or 2.4G, about 125/s on Bluetooth), battery and connection type
+- Tray icon, a click-through overlay, start with Windows, and a low-battery warning
+- HidHide one-click "hide the real controller" (stops double input)
+- HID lab: lists the controller's HID interfaces and records raw reports, read-only (see `docs/PROTOCOL.md`)
+
+## Quick start
+
+1. Install **ViGEmBus**, which provides the virtual controller, and **HidHide**, which stops double input. Both are free and made by Nefarius.
+2. Get Hilt one of two ways:
+   - **From GitHub:** push this repo. The Actions workflow builds `Hilt-win-x64.zip`, and pushing a `v1.0.0` tag also makes a Release.
+   - **On your PC:** in PowerShell, from the repo folder, run `Set-ExecutionPolicy -Scope Process Bypass; .\bootstrap.ps1 -Drivers -Run`
+3. Follow **docs/SETUP.md**. It covers the controller mode, back-button keys in the Leadjoy app, HidHide, and Steam Input.
+
+## Project layout
+
+```
+src/Hilt.Core       engine: sticks, triggers, gyro, mapping, macros, profiles, diagnostics (cross-platform, tested)
+src/Hilt.Platform   Windows layer: SDL3 input, paddle-key hook, SendInput, HID probe, HidHide, runtime loop
+src/Hilt.App        WPF app (code-only UI), ViGEm virtual pads, tray, overlay
+src/Hilt.Tests      dependency-free test runner (dotnet run --project src/Hilt.Tests)
+```
+
+Requirements: Windows 10/11 x64. The build is self-contained, so you don't need to install .NET to run it.

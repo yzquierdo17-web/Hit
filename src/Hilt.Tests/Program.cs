@@ -1,0 +1,293 @@
+using Hilt.Core.Diagnostics;
+using Hilt.Core.Engine;
+using Hilt.Core.Model;
+using Hilt.Core.Processing;
+using Hilt.Core.Profiles;
+
+// Dependency-free test runner: `dotnet run --project src/Hilt.Tests`
+int pass = 0, fail = 0;
+void T(string name, Action body)
+{
+    try { body(); pass++; Console.WriteLine($"  ok   {name}"); }
+    catch (Exception e) { fail++; Console.WriteLine($"  FAIL {name}: {e.Message}"); }
+}
+void Eq(float a, float b, float tol = 1e-3f, string? msg = null) { if (MathF.Abs(a - b) > tol) throw new Exception($"{msg} expected {b}, got {a}"); }
+void True(bool c, string msg) { if (!c) throw new Exception(msg); }
+
+PadState Pad(Btn b = Btn.None, float lx = 0, float ly = 0, float rx = 0, float ry = 0, float lt = 0, float rt = 0) =>
+    new() { Buttons = b, LeftStick = new(lx, ly), RightStick = new(rx, ry), LeftTrigger = lt, RightTrigger = rt };
+
+(MappingEngine e, RecordingSink s) Make(Profile p) { var e = new MappingEngine(); e.SetProfile(p); return (e, new RecordingSink()); }
+
+Console.WriteLine("Sticks");
+T("inner deadzone zeroes small input", () =>
+{
+    var s = new StickSettings { InnerDeadzone = 0.1f, OuterDeadzone = 0 };
+    var v = StickProcessor.ApplyDeadzone(new Vec2(0.05f, 0.05f), s);
+    Eq(v.Length, 0);
+});
+T("scaled radial reaches full at edge", () =>
+{
+    var s = new StickSettings { InnerDeadzone = 0.1f, OuterDeadzone = 0.05f };
+    Eq(StickProcessor.ApplyDeadzone(new Vec2(0.95f, 0), s).X, 1f);
+    Eq(StickProcessor.ApplyDeadzone(new Vec2(0.525f, 0), s).X, 0.5f, 0.01f);
+});
+T("anti-deadzone lifts first movement", () =>
+{
+    var s = new StickSettings { InnerDeadzone = 0.05f, OuterDeadzone = 0, AntiDeadzone = 0.15f };
+    var v = StickProcessor.ApplyDeadzone(new Vec2(0.06f, 0), s);
+    True(v.X >= 0.15f && v.X < 0.17f, $"got {v.X}");
+});
+T("square gate gives full diagonal", () =>
+{
+    var v = StickProcessor.ApplyGate(new Vec2(0.7071f, 0.7071f), Gate.Square);
+    Eq(v.X, 1f, 0.01f); Eq(v.Y, 1f, 0.01f);
+});
+T("8-point custom curve interpolates", () =>
+{
+    var pts = new[] { 0.05f, 0.1f, 0.2f, 0.3f, 0.45f, 0.6f, 0.8f, 1f };
+    Eq(Curves.Piecewise(0.125f, pts), 0.05f);
+    Eq(Curves.Piecewise(0.1875f, pts), 0.075f);
+    Eq(Curves.Piecewise(1f, pts), 1f);
+});
+T("eight-way snaps 30° to 45°", () =>
+{
+    var v = StickProcessor.EightWay(new Vec2(MathF.Cos(0.6f), MathF.Sin(0.6f)));
+    Eq(v.X, v.Y, 0.001f);
+});
+T("anti-shake removes jitter at rest", () =>
+{
+    var p = new StickProcessor(); var s = new StickSettings { InnerDeadzone = 0, OuterDeadzone = 0, AntiShake = 1f, SnapbackGuard = false };
+    var rng = new Random(1); float maxOut = 0;
+    for (int i = 0; i < 2000; i++)
+    {
+        var o = p.Process(new Vec2(0.3f + (float)(rng.NextDouble() - 0.5) * 0.02f, 0), s, 0.001f, i * 0.001);
+        if (i > 500) maxOut = Math.Max(maxOut, MathF.Abs(o.X - 0.3f));
+    }
+    True(maxOut < 0.004f, $"jitter {maxOut}");
+});
+T("snap-back guard blocks overshoot", () =>
+{
+    var p = new StickProcessor(); var s = new StickSettings { InnerDeadzone = 0, OuterDeadzone = 0 };
+    p.Process(new Vec2(1, 0), s, 0.001f, 0);
+    p.Process(new Vec2(0.1f, 0), s, 0.001f, 0.001);
+    var o = p.Process(new Vec2(-0.2f, 0), s, 0.001f, 0.002);
+    Eq(o.X, 0);
+});
+
+Console.WriteLine("Triggers");
+T("instant trigger", () =>
+{
+    var t = new TriggerProcessor(); var s = new TriggerSettings { Instant = true, Threshold = 0.1f };
+    Eq(t.Process(0.05f, s).value, 0); Eq(t.Process(0.12f, s).value, 1);
+});
+T("hair trigger maxes early", () =>
+{
+    var t = new TriggerProcessor(); var s = new TriggerSettings { Deadzone = 0, MaxAt = 0.5f };
+    Eq(t.Process(0.5f, s).value, 1); Eq(t.Process(0.25f, s).value, 0.5f);
+});
+T("rapid trigger re-fires without full release", () =>
+{
+    var t = new TriggerProcessor(); var s = new TriggerSettings { Rapid = true, RapidDistance = 0.05f, Deadzone = 0.02f };
+    True(t.Process(0.3f, s).pressed, "press");
+    True(!t.Process(0.22f, s).pressed, "lift 0.08 releases");
+    True(t.Process(0.28f, s).pressed, "push 0.06 re-presses");
+});
+
+Console.WriteLine("Mapping");
+T("default passthrough", () =>
+{
+    var (e, s) = Make(new Profile());
+    e.Update(Pad(Btn.A | Btn.DUp, lx: 1, rt: 1), 0, s);
+    True(s.Pad.Buttons.HasFlag(Btn.A) && s.Pad.Buttons.HasFlag(Btn.DUp), "buttons");
+    Eq(s.Pad.LeftStick.X, 1); Eq(s.Pad.RightTrigger, 1);
+});
+T("back paddle maps to A and does not leak P1", () =>
+{
+    var (e, s) = Make(Presets.CallOfDuty());
+    e.Update(Pad(Btn.P1), 0, s);
+    True(s.Pad.Buttons == Btn.A, $"got {s.Pad.Buttons}");
+});
+T("hold vs tap", () =>
+{
+    var p = new Profile(); p.Map[Btn.P2] = new ButtonMap { Tap = ActionBinding.Pad(Btn.B), Hold = ActionBinding.Pad(Btn.DUp), HoldTime = 0.3f };
+    var (e, s) = Make(p);
+    e.Update(Pad(Btn.P2), 0, s); True(s.Pad.Buttons == 0, "nothing yet");
+    e.Update(Pad(), 0.1, s); True(s.Pad.Buttons == Btn.B, "tap pulse");
+    e.Update(Pad(), 0.2, s); True(s.Pad.Buttons == 0, "pulse ends");
+    e.Update(Pad(Btn.P2), 1.0, s); e.Update(Pad(Btn.P2), 1.35, s); True(s.Pad.Buttons == Btn.DUp, "hold");
+    e.Update(Pad(), 1.4, s); True(s.Pad.Buttons == 0, "release");
+});
+T("double tap", () =>
+{
+    var p = new Profile(); p.Map[Btn.M1] = new ButtonMap { Tap = ActionBinding.Pad(Btn.X), DoubleTap = ActionBinding.Pad(Btn.Y) };
+    var (e, s) = Make(p);
+    e.Update(Pad(Btn.M1), 0, s); e.Update(Pad(), 0.05, s); e.Update(Pad(Btn.M1), 0.1, s);
+    True(s.Pad.Buttons == Btn.Y, $"double {s.Pad.Buttons}");
+    e.Update(Pad(), 0.15, s);
+    e.Update(Pad(Btn.M1), 1, s); e.Update(Pad(), 1.05, s); e.Update(Pad(), 1.2, s); e.Update(Pad(), 1.31, s);
+    True(s.Pad.Buttons == Btn.X, $"single {s.Pad.Buttons}");
+});
+T("turbo pulses", () =>
+{
+    var p = new Profile(); p.Map[Btn.A] = new ButtonMap { Tap = ActionBinding.Pad(Btn.A), TurboHz = 10 };
+    var (e, s) = Make(p); int on = 0, edges = 0; bool prev = false;
+    for (int i = 0; i <= 1000; i++) { e.Update(Pad(Btn.A), i * 0.001, s); bool b = s.Pad.Buttons.HasFlag(Btn.A); if (b) on++; if (b && !prev) edges++; prev = b; }
+    True(edges >= 10 && edges <= 11, $"edges {edges}"); True(on > 400 && on < 600, $"on {on}");
+});
+T("toggle", () =>
+{
+    var p = new Profile(); p.Map[Btn.LS] = new ButtonMap { Tap = ActionBinding.Pad(Btn.LS), Toggle = true };
+    var (e, s) = Make(p);
+    e.Update(Pad(Btn.LS), 0, s); e.Update(Pad(), 0.1, s); True(s.Pad.Buttons == Btn.LS, "on");
+    e.Update(Pad(Btn.LS), 0.2, s); e.Update(Pad(), 0.3, s); True(s.Pad.Buttons == 0, "off");
+});
+T("keyboard output + release", () =>
+{
+    var p = new Profile(); p.Map[Btn.P1] = new ButtonMap { Tap = ActionBinding.Key(0x11, 0x43) };
+    var (e, s) = Make(p);
+    e.Update(Pad(Btn.P1), 0, s); True(s.KeysDown.SetEquals(new ushort[] { 0x11, 0x43 }), "down");
+    e.Update(Pad(), 0.01, s); True(s.KeysDown.Count == 0, "up");
+});
+T("shift layer", () =>
+{
+    var p = new Profile();
+    p.Map[Btn.M2] = new ButtonMap { Tap = new ActionBinding { Kind = ActionKind.Layer, Layer = 1 } };
+    p.Layers.Add(new Layer { Map = { [Btn.A] = new ButtonMap { Tap = ActionBinding.Pad(Btn.Y) } } });
+    var (e, s) = Make(p);
+    e.Update(Pad(Btn.A), 0, s); True(s.Pad.Buttons == Btn.A, "base");
+    e.Update(Pad(Btn.A | Btn.M2), 0.01, s); True(s.Pad.Buttons == Btn.Y, $"layer {s.Pad.Buttons}");
+});
+T("trigger remap suppresses analog", () =>
+{
+    var p = new Profile(); p.Map[Btn.LTDigital] = new ButtonMap { Tap = new ActionBinding { Kind = ActionKind.MouseButton, MouseButton = 2 } };
+    var (e, s) = Make(p);
+    e.Update(Pad(lt: 1), 0, s); Eq(s.Pad.LeftTrigger, 0); True(s.MouseDown.Contains(2), "rmb");
+});
+T("button can press a trigger", () =>
+{
+    var p = new Profile(); p.Map[Btn.P1] = new ButtonMap { Tap = new ActionBinding { Kind = ActionKind.Button, RightTrigger = 1 } };
+    var (e, s) = Make(p); e.Update(Pad(Btn.P1), 0, s); Eq(s.Pad.RightTrigger, 1);
+});
+T("macro runs its timeline", () =>
+{
+    var p = Presets.CallOfDuty(); p.Map[Btn.P3] = new ButtonMap { Tap = new ActionBinding { Kind = ActionKind.Macro, Macro = "Slide cancel" } };
+    var (e, s) = Make(p); var seen = new List<Btn>();
+    for (int i = 0; i < 400; i++) { e.Update(Pad(i < 20 ? Btn.P3 : Btn.None), i * 0.001, s); if (seen.Count == 0 || seen[^1] != s.Pad.Buttons) seen.Add(s.Pad.Buttons); }
+    var str = string.Join(",", seen);
+    True(str == "B,None,B,None,A,None", str);
+});
+T("left stick to WASD", () =>
+{
+    var p = new Profile { LeftStick = { Output = StickOutput.Wasd } };
+    var (e, s) = Make(p); e.Update(Pad(ly: 1), 0, s);
+    True(s.KeysDown.Contains(0x57), "W"); Eq(s.Pad.LeftStick.Y, 0);
+});
+T("right stick to mouse", () =>
+{
+    var p = new Profile { RightStick = { Output = StickOutput.Mouse, MouseSpeed = 1000 } };
+    var (e, s) = Make(p);
+    for (int i = 0; i <= 100; i++) e.Update(Pad(rx: 1), i * 0.01, s);
+    True(s.MouseX > 900 && s.MouseX < 1100, $"x {s.MouseX}");
+});
+T("no-diagonal D-pad", () =>
+{
+    var (e, s) = Make(new Profile { DPadNoDiagonals = true });
+    e.Update(Pad(Btn.DUp | Btn.DRight), 0, s); True(s.Pad.Buttons == Btn.DUp, $"{s.Pad.Buttons}");
+});
+
+Console.WriteLine("Gyro");
+T("gyro to stick while LT held", () =>
+{
+    var p = new Profile { Gyro = { Output = GyroOutput.RightStick, Activation = GyroActivation.WhileHeld, ActivationButton = Btn.LTDigital, Space = GyroSpace.Local, SmoothBelow = 0, Tightening = 0, AutoCalibrate = false } };
+    var (e, s) = Make(p);
+    var pad = Pad(); pad.HasMotion = true; pad.Gyro = new Vec3(0, -90, 0); pad.Accel = new Vec3(0, 1, 0);
+    e.Update(pad, 0, s); Eq(s.Pad.RightStick.X, 0);
+    pad.LeftTrigger = 1; e.Update(pad, 0.001, s);
+    True(s.Pad.RightStick.X > 0.5f, $"x {s.Pad.RightStick.X}");
+});
+T("gyro mouse keeps sub-pixel motion", () =>
+{
+    var g = new GyroProcessor(); var st = new GyroSettings { MouseSensitivity = 1f };
+    int total = 0; for (int i = 0; i < 1000; i++) total += g.ToMouse(new Vec2(10f, 0), st, 0.001f).dx;
+    True(total >= 9 && total <= 10, $"total {total}");
+});
+T("calibration learns bias", () =>
+{
+    var g = new GyroProcessor(); var st = new GyroSettings { AutoCalibrate = false };
+    g.BeginCalibration();
+    for (int i = 0; i < 100; i++) g.Observe(new PadState { HasMotion = true, Gyro = new Vec3(1.5f, -0.5f, 0.2f), Accel = new Vec3(0, 1, 0) }, st, i * 0.001);
+    g.EndCalibration(); Eq(g.Bias.X, 1.5f); Eq(g.Bias.Y, -0.5f);
+});
+T("flick stick turns 90° on a right flick", () =>
+{
+    var f = new FlickStick(); var st = new FlickStickSettings { Enabled = true, PixelsPer360 = 3600, FlickTime = 0.1f };
+    int total = 0; for (int i = 0; i < 200; i++) total += f.Step(new Vec2(1, 0), st, 0.001f);
+    True(Math.Abs(total - 900) <= 1, $"px {total}");
+});
+
+Console.WriteLine("Profiles + diagnostics");
+T("profile JSON round-trip", () =>
+{
+    var p = Presets.CallOfDuty();
+    var json = ProfileStore.Serialize(p);
+    var back = ProfileStore.Deserialize(json)!;
+    True(back.Map[Btn.P1].Tap.Buttons == Btn.A, "map");
+    True(back.Macros[0].Steps.Count == 5, "macro");
+    True(json.Contains("\"P1\""), "readable keys");
+});
+T("store saves presets and matches games", () =>
+{
+    var dir = Path.Combine(Path.GetTempPath(), "hilt-test-" + Guid.NewGuid());
+    var st = new ProfileStore(dir); st.Load();
+    True(st.Profiles.Count >= 6, "presets"); True(st.Profiles[0].Name == "Default", "default first");
+    True(st.ForProcess(@"C:\Games\cod.exe")?.Name.StartsWith("Call of Duty") == true, "cod");
+    True(st.ForProcess("DeltaForceClient-Win64-Shipping.exe")?.Name == "Delta Force", "df");
+    True(st.ForProcess("notepad.exe") is null, "none");
+    var st2 = new ProfileStore(dir); st2.Load(); True(st2.Profiles.Count == st.Profiles.Count, "reload");
+    Directory.Delete(dir, true);
+});
+T("polling meter reads 1000 Hz", () =>
+{
+    var m = new PollingMeter(); for (int i = 0; i < 1500; i++) m.Sample(i * 0.001);
+    True(Math.Abs(m.Hz - 1000) < 5, $"{m.Hz}");
+});
+T("stick analyzer: perfect circle ~0% error and drift detection", () =>
+{
+    var a = new StickAnalyzer();
+    for (int i = 0; i < 3600; i++) { float t = i * MathF.PI / 180; a.Add(new Vec2(MathF.Cos(t), MathF.Sin(t))); }
+    for (int i = 0; i < 200; i++) a.Add(new Vec2(0.03f, -0.01f));
+    Eq(a.CircularityErrorPercent(), 0, 0.5f); Eq(a.RestCenter().X, 0.03f);
+    True(a.SuggestedDeadzone() > 0.03f, "dz");
+});
+T("button bounce detection", () =>
+{
+    var b = new ButtonTester();
+    b.Add(Btn.A, 0); b.Add(Btn.None, 0.05); b.Add(Btn.A, 0.055); b.Add(Btn.None, 0.2);
+    True(b.Presses[Btn.A] == 2 && b.Bounces[Btn.A] == 1, "bounce");
+});
+T("mode detection", () =>
+{
+    True(DeviceInfo.Classify(0x057E, 0x2009, "") == SaberMode.Switch, "switch");
+    True(DeviceInfo.Classify(0x054C, 0x05C4, "") == SaberMode.DS4, "ds4");
+    True(DeviceInfo.Classify(0x045E, 0x028E, "") == SaberMode.XInput, "x");
+});
+
+T("macro script parse/format round-trip", () =>
+{
+    var steps = MacroScript.Parse("tap B 40; wait 90\nkey F13 30 # comment\nkeydown Shift; stick R 0.5 -1 120", out var errs);
+    True(errs.Count == 0, string.Join(";", errs)); True(steps.Count == 5, $"{steps.Count}");
+    True(steps[2].Key == 0x7C, "F13"); Eq(steps[4].Y, -1);
+    var again = MacroScript.Parse(MacroScript.Format(steps), out var e2);
+    True(e2.Count == 0 && again.Count == 5, "round trip");
+    MacroScript.Parse("jump A", out var e3); True(e3.Count == 1, "error reported");
+});
+T("key combo parse", () => { var k = KeyNames.ParseCombo("Ctrl+Shift+S"); True(k.SequenceEqual(new ushort[] { 0x11, 0x10, 0x53 }), "combo"); });
+T("HidHide instance path", () =>
+{
+    var p = Hilt.Platform.HidHide.InstancePath(@"\\?\hid#vid_057e&pid_2009#7&1a2b&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}");
+    True(p == @"HID\VID_057E&PID_2009\7&1A2B&0&0000", p ?? "null");
+});
+
+Console.WriteLine($"\n{pass} passed, {fail} failed");
+return fail == 0 ? 0 : 1;
