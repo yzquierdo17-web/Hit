@@ -20,7 +20,8 @@ public interface IVirtualPad : IDisposable
 
 public sealed record Snapshot(
     PadState Raw, PadState Processed, OutputPad Output, Vec2 GyroRate, bool GyroActive, int Layer, bool TurboOn,
-    string Profile, string? Foreground, DeviceInfo? Device, double LoopHz, double InputHz, bool Connected, bool OutputOn, string Status);
+    string Profile, string? Foreground, DeviceInfo? Device, double LoopHz, double InputHz, bool Connected, bool OutputOn, string Status,
+    string? Menu = null, Btn PaddlesFromSdl = Btn.None, Btn PaddlesFromKeys = Btn.None, double LatencyAvgMs = 0, double LatencyP99Ms = 0);
 
 /// <summary>
 /// Runs everything on one high-priority thread: read controller → map → write virtual pad / keys / mouse.
@@ -49,6 +50,11 @@ public sealed class HiltRuntime : IDisposable
     public TriggerAnalyzer LtAnalyzer { get; } = new();
     public TriggerAnalyzer RtAnalyzer { get; } = new();
     public ButtonTester Tester { get; } = new();
+    public LatencyMeter Latency { get; } = new();
+    public QuickMenu Menu { get; } = new();
+    /// <summary>Set to a new recording to capture raw input; null when not recording.</summary>
+    public InputRecording? Recording { get; set; }
+    public RemoteServer? Remote { get; private set; }
     public bool Analyzing { get; set; }
     /// <summary>Updated every 2 s on the engine thread.</summary>
     public BatteryInfo Battery { get; private set; } = new(-1, "Disconnected", "-");
@@ -65,11 +71,46 @@ public sealed class HiltRuntime : IDisposable
         _sink = new Sink(this);
         _snap = new Snapshot(default, default, default, default, false, 0, true, "", null, null, 0, 0, false, false, "");
         Engine.Event += OnEngineEvent;
+        Engine.MenuNavigate += n => Menu.Navigate(n);
+        BuildMenu();
         var first = Store.Profiles.FirstOrDefault(p => p.Name == Settings.LastProfile) ?? Store.Profiles.FirstOrDefault() ?? Presets.Default();
         Engine.SetProfile(first);
     }
 
     public Snapshot Snapshot { get { lock (_snapLock) return _snap; } }
+
+    private void BuildMenu()
+    {
+        Menu.Items.Add(new("Profile", () => Engine.Profile.Name, d =>
+        {
+            var l = Store.Profiles; if (l.Count == 0) return;
+            int i = (l.IndexOf(Engine.Profile) + d + l.Count) % l.Count; SelectProfile(l[i]);
+        }));
+        Menu.Items.Add(new("Gyro", () => Engine.Profile.Gyro.Output == GyroOutput.Off ? "off in this profile" : Engine.GyroUserEnabled ? "on" : "paused",
+            _ => Engine.GyroUserEnabled = !Engine.GyroUserEnabled));
+        Menu.Items.Add(new("Aim slowdown", () => Engine.Profile.AimSlowdown.Enabled ? $"on ({Engine.Profile.AimSlowdown.Scale * 100:0}%)" : "off",
+            _ => { Engine.Profile.AimSlowdown.Enabled = !Engine.Profile.AimSlowdown.Enabled; Dirty = true; }));
+        Menu.Items.Add(new("Slowdown amount", () => $"{Engine.Profile.AimSlowdown.Scale * 100:0}%",
+            d => { var a = Engine.Profile.AimSlowdown; a.Scale = Math.Clamp(a.Scale + d * 0.05f, 0.2f, 1f); Dirty = true; }));
+        Menu.Items.Add(new("Right stick sensitivity", () => $"{Engine.Profile.RightStick.Sensitivity:0.00}",
+            d => { var r = Engine.Profile.RightStick; r.Sensitivity = Math.Clamp(r.Sensitivity + d * 0.05f, 0.3f, 2.5f); Dirty = true; }));
+        Menu.Items.Add(new("Turbo", () => Engine.TurboEnabled ? "on" : "off", _ => Engine.TurboEnabled = !Engine.TurboEnabled));
+        Menu.Items.Add(new("Rumble", () => $"{Engine.Profile.Rumble.Strength * 100:0}%",
+            d => { var r = Engine.Profile.Rumble; r.Strength = Math.Clamp(r.Strength + d * 0.1f, 0f, 2f); Dirty = true; Source.Rumble(0.5f * r.Strength, 0.5f * r.Strength, 150); }));
+        Menu.Items.Add(new("Send to games", () => Settings.OutputEnabled ? "on" : "off", _ => SetOutputEnabled(!Settings.OutputEnabled)));
+        Menu.Items.Add(new("Battery", () => Battery.Percent >= 0 ? $"{Battery.Percent}% {Battery.State}" : Battery.Connection, _ => { }));
+    }
+
+    /// <summary>Set when something on the engine side changed the profile; the UI saves it.</summary>
+    public volatile bool Dirty;
+
+    public void StartRemote()
+    {
+        Remote?.Dispose(); Remote = null;
+        if (!Settings.RemoteEnabled) return;
+        try { Remote = new RemoteServer(this); Remote.Start(); Notice?.Invoke($"Phone remote on {Remote.Url}"); }
+        catch (Exception e) { Notice?.Invoke("Phone remote couldn't start: " + e.Message); Remote = null; }
+    }
 
     public void Start()
     {
@@ -78,6 +119,7 @@ public sealed class HiltRuntime : IDisposable
         _run = true;
         _thread = new Thread(Loop) { IsBackground = true, Name = "Hilt engine", Priority = ThreadPriority.Highest };
         _thread.Start();
+        StartRemote();
     }
 
     /// <summary>Run an action on the engine thread (safe place to touch Engine/Source/profile objects).</summary>
@@ -152,14 +194,17 @@ public sealed class HiltRuntime : IDisposable
             double now = sw.Elapsed.TotalSeconds;
             while (_jobs.TryDequeue(out var job)) { try { job(); } catch (Exception e) { Notice?.Invoke("Error: " + e.Message); } }
 
+            long t0 = Stopwatch.GetTimestamp();
             bool ok = Source.Poll(ref raw, now);
+            Btn sdlPads = raw.Buttons & PaddleMask;
             if (ok != hadDevice)
             {
                 hadDevice = ok;
                 Notice?.Invoke(ok ? $"Connected: {Source.Current?.Name} ({Source.Current?.Mode})" : "Controller disconnected");
                 if (!ok) Engine.ReleaseAll(_sink);
             }
-            if (Hook.Running) raw.Buttons |= Hook.State;
+            Btn keyPads = Hook.Running ? Hook.State : Btn.None;
+            raw.Buttons |= keyPads;
 
             if (ok)
             {
@@ -171,7 +216,9 @@ public sealed class HiltRuntime : IDisposable
                     LtAnalyzer.Add(raw.LeftTrigger); RtAnalyzer.Add(raw.RightTrigger);
                     Tester.Add(raw.Buttons, now);
                 }
+                Recording?.Add(raw);
                 Engine.Update(raw, now, _sink);
+                Latency.Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
             }
 
             if (_rumbleDirty)
@@ -211,7 +258,8 @@ public sealed class HiltRuntime : IDisposable
                 lastSnap = now;
                 var s = new Snapshot(Engine.LastRaw, Engine.LastProcessed, Engine.LastOutput, Engine.LastGyroRate, Engine.GyroActive,
                     Engine.ActiveLayer, Engine.TurboEnabled, Engine.Profile.Name, fg, Source.Current, loopHz,
-                    InputRate.Stale(now) ? 0 : InputRate.Hz, ok, _pad != null, _status);
+                    InputRate.Stale(now) ? 0 : InputRate.Hz, ok, _pad != null, _status,
+                    Engine.MenuOpen ? Menu.Render() : null, sdlPads, keyPads, Latency.Average, Latency.P99);
                 lock (_snapLock) _snap = s;
             }
             Thread.Sleep(Settings.TickHz >= 1000 ? 1 : Math.Max(1, 1000 / Math.Max(60, Settings.TickHz)));
@@ -220,6 +268,8 @@ public sealed class HiltRuntime : IDisposable
         _pad?.Dispose(); _pad = null;
         Source.Dispose();
     }
+
+    private const Btn PaddleMask = Btn.P1 | Btn.P2 | Btn.P3 | Btn.P4 | Btn.M1 | Btn.M2 | Btn.C;
 
     private static bool Same(in PadState a, in PadState b) =>
         a.Buttons == b.Buttons && a.LeftStick.X == b.LeftStick.X && a.LeftStick.Y == b.LeftStick.Y &&
@@ -255,6 +305,7 @@ public sealed class HiltRuntime : IDisposable
         _run = false;
         _thread?.Join(1500);
         Hook.Dispose();
+        Remote?.Dispose();
     }
 
     private sealed class Sink : IOutputSink

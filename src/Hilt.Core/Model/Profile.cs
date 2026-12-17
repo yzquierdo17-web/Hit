@@ -37,6 +37,21 @@ public sealed class StickSettings
     /// <summary>Calibration: measured center offset and range, set by the calibration wizard.</summary>
     public Vec2 CenterOffset { get; set; }
     public float RangeScale { get; set; } = 1f;
+    /// <summary>Ramp-up: seconds for output to build to full speed after leaving centre (0 = off).</summary>
+    public float RampTime { get; set; }
+    /// <summary>Speed at the start of a ramp (fraction of full).</summary>
+    public float RampStart { get; set; } = 0.45f;
+}
+
+/// <summary>Slows the aim stick while a button is held (usually LT = aiming down sights).</summary>
+public sealed class AimSlowdownSettings
+{
+    public bool Enabled { get; set; }
+    public Btn Button { get; set; } = Btn.LTDigital;
+    public float Scale { get; set; } = 0.75f;
+    public bool AffectsGyro { get; set; }
+    /// <summary>Seconds to blend in/out so the crosshair doesn't jerk when you start aiming.</summary>
+    public float Blend { get; set; } = 0.08f;
 }
 
 public enum StickOutput { Stick, Wasd, Arrows, Mouse, DPad, Off }
@@ -197,6 +212,7 @@ public sealed class Profile
     public TriggerSettings RightTrigger { get; set; } = new();
     public GyroSettings Gyro { get; set; } = new();
     public FlickStickSettings FlickStick { get; set; } = new();
+    public AimSlowdownSettings AimSlowdown { get; set; } = new();
     public Dictionary<Btn, ButtonMap> Map { get; set; } = new();
     public List<Layer> Layers { get; set; } = new();
     public List<Macro> Macros { get; set; } = new();

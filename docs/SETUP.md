@@ -64,6 +64,20 @@ If the Leadjoy app can't assign keys to the back buttons in your firmware versio
 3. Put the controller flat on a desk and click **Calibrate now**.
 4. The defaults turn gyro on while LT is held (aim down sights). Tune *Stick: full at* (lower = faster) or *Mouse px per degree*.
 
+## 7. In-game quick menu
+
+1. Hold **Home** for about half a second.
+2. A small panel appears over the game. Use D-pad up and down to pick a row, and left and right to change it.
+3. Release **Home** to close the panel. While it's open, the game receives a neutral controller, so you won't move or shoot by accident.
+
+## 8. Phone remote
+
+1. Turn it on in Setup → Phone remote.
+2. On your phone, connected to the same Wi-Fi, open the address shown and enter the PIN.
+3. If Windows asks whether to let Hilt through the firewall, allow it on **Private networks**.
+
+The remote can't be reached from outside your home network. After 5 wrong PINs it locks for a minute.
+
 ## Troubleshooting
 
 - **"SDL3.dll is missing":** run `bootstrap.ps1`, or use the release zip, which includes it.

@@ -42,6 +42,20 @@ public sealed class ProfileStore
 
     public void Save(Profile p) => File.WriteAllText(PathFor(p.Name), Serialize(p));
 
+    /// <summary>Swap a profile object for a new version (undo / revert / import over).</summary>
+    public Profile Replace(Profile old, Profile updated)
+    {
+        int i = Profiles.IndexOf(old);
+        if (i < 0) { Profiles.Add(updated); }
+        else
+        {
+            if (old.Name != updated.Name) { var f = PathFor(old.Name); if (File.Exists(f)) File.Delete(f); }
+            Profiles[i] = updated;
+        }
+        Save(updated);
+        return updated;
+    }
+
     public void Delete(Profile p)
     {
         var f = PathFor(p.Name);

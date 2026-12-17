@@ -289,5 +289,89 @@ T("HidHide instance path", () =>
     True(p == @"HID\VID_057E&PID_2009\7&1A2B&0&0000", p ?? "null");
 });
 
+Console.WriteLine("v1.1");
+T("aim slowdown scales right stick while LT held", () =>
+{
+    var p = new Profile { AimSlowdown = { Enabled = true, Scale = 0.5f, Blend = 0 }, RightStick = { InnerDeadzone = 0, OuterDeadzone = 0 } };
+    var (e, s) = Make(p);
+    e.Update(Pad(rx: 1), 0, s); Eq(s.Pad.RightStick.X, 1);
+    e.Update(Pad(rx: 1, lt: 1), 0.01, s); Eq(s.Pad.RightStick.X, 0.5f);
+});
+T("ramp-up builds speed over time", () =>
+{
+    var sp = new StickProcessor(); var st = new StickSettings { InnerDeadzone = 0, OuterDeadzone = 0, RampTime = 0.2f, RampStart = 0.5f, SnapbackGuard = false };
+    sp.Process(new Vec2(0, 0), st, 0.01f, 0);
+    Eq(sp.Process(new Vec2(1, 0), st, 0.01f, 0.0).X, 0.5f, 0.01f);
+    Eq(sp.Process(new Vec2(1, 0), st, 0.01f, 0.1).X, 0.75f, 0.01f);
+    Eq(sp.Process(new Vec2(1, 0), st, 0.01f, 0.3).X, 1f, 0.01f);
+});
+T("quick menu: hold opens, d-pad navigates, game gets neutral pad", () =>
+{
+    var p = new Profile(); p.Map[Btn.Guide] = new ButtonMap { Tap = new ActionBinding { Kind = ActionKind.Overlay } };
+    var (e, s) = Make(p); var navs = new List<MenuNav>(); e.MenuNavigate += navs.Add;
+    e.Update(Pad(Btn.Guide), 0, s); True(e.MenuOpen, "open");
+    e.Update(Pad(Btn.Guide | Btn.DDown, lx: 1), 0.01, s); e.Update(Pad(Btn.Guide), 0.02, s); e.Update(Pad(Btn.Guide | Btn.DRight), 0.03, s);
+    True(navs.SequenceEqual(new[] { MenuNav.Down, MenuNav.Right }), string.Join(",", navs));
+    True(s.Pad.Buttons == 0 && s.Pad.LeftStick.X == 0, "neutral");
+    e.Update(Pad(), 0.04, s); True(!e.MenuOpen, "closed");
+    var m = new QuickMenu(); int v = 0; m.Items.Add(new("A", () => "a", d => v += d)); m.Items.Add(new("B", () => "b", d => v += 10 * d));
+    m.Navigate(MenuNav.Down); m.Navigate(MenuNav.Right); True(v == 10, $"{v}");
+});
+T("share code round-trip and strips calibration", () =>
+{
+    var p = Presets.CallOfDuty(); p.Gyro.Bias = new Vec3(1, 2, 3);
+    var code = ShareCode.Encode(p); True(code.StartsWith("HILT1:") && code.Length < 3000, $"len {code.Length}");
+    var back = ShareCode.Decode(code); True(back.Name == p.Name && back.Map[Btn.P1].Tap.Buttons == Btn.A, "content"); Eq(back.Gyro.Bias.X, 0);
+    try { ShareCode.Decode("hello"); True(false, "should throw"); } catch (FormatException) { }
+});
+T("undo, revert and diff", () =>
+{
+    var p = Presets.Default(); var h = new ProfileHistory(); h.MarkSaved(p);
+    h.Push(p); p.RightStick.InnerDeadzone = 0.2f; True(h.IsDirty(p), "dirty");
+    var d = ProfileHistory.Diff(h.Saved, ProfileStore.Serialize(p)); True(d.Count == 1 && d[0].StartsWith("RightStick.InnerDeadzone"), string.Join(";", d));
+    Eq(h.Undo()!.RightStick.InnerDeadzone, 0.04f); Eq(h.Revert()!.RightStick.InnerDeadzone, 0.04f);
+});
+T("recording replays through two profiles", () =>
+{
+    var r = new InputRecording(); for (int i = 0; i < 100; i++) r.Add(new PadState { Time = i * 0.001, RightStick = new Vec2(0.5f, 0) });
+    var a = r.Replay(new Profile()); var b = r.Replay(new Profile { RightStick = { Sensitivity = 2f } });
+    True(b[^1].RightStick.X > a[^1].RightStick.X * 1.5f, $"{a[^1].RightStick.X} {b[^1].RightStick.X}");
+    var back = InputRecording.FromCsv(r.ToCsv()); True(back.Frames.Count == 100, "csv");
+});
+T("latency meter", () => { var m = new LatencyMeter(); for (int i = 1; i <= 100; i++) m.Add(i * 0.01); Eq((float)m.Average, 0.505f); Eq((float)m.P99, 0.99f); });
+T("capture diff finds changed byte", () =>
+{
+    var a = CaptureDiff.Parse("# x\n 1.0  01 FF 00\n 2.0  01 FF 00"); var b = CaptureDiff.Parse(" 1.0  01 00 00");
+    var d = CaptureDiff.Compare(a, b); True(d.Count == 1 && d[0].Contains("byte   1"), string.Join(";", d));
+});
+T("DualSense + brand detection", () =>
+{
+    True(DeviceInfo.Classify(0x054C, 0x0CE6, "") == SaberMode.DualSense, "ds");
+    True(DeviceInfo.BrandOf(0, "Leadjoy Saber Plus") == Brand.LeadjoySaber, "saber");
+    True(DeviceInfo.BrandOf(0x3537, "") == Brand.GameSir, "gamesir");
+});
+T("presets include new profiles", () => True(Presets.All().Count() == 9, $"{Presets.All().Count()}"));
+
+T("phone remote: page, PIN, state, actions, lockout", () =>
+{
+    var dir = Path.Combine(Path.GetTempPath(), "hilt-remote-" + Guid.NewGuid());
+    var store = new ProfileStore(dir); store.Load();
+    var settings = new AppSettings { RemoteEnabled = true, RemotePort = 47899, RemotePin = "123456" };
+    var rt = new Hilt.Platform.HiltRuntime(settings, store, _ => null);
+    using var srv = new Hilt.Platform.RemoteServer(rt); srv.Start();
+    using var http = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:47899") };
+    True(http.GetStringAsync("/").Result.Contains("Hilt remote"), "page");
+    True((int)http.GetAsync("/api/state").Result.StatusCode == 401, "no pin rejected");
+    var req = new HttpRequestMessage(HttpMethod.Get, "/api/state"); req.Headers.Add("X-Pin", "123456");
+    var json = http.SendAsync(req).Result.Content.ReadAsStringAsync().Result;
+    True(json.Contains("\"profiles\"") && json.Contains("Call of Duty"), json[..Math.Min(200, json.Length)]);
+    var act = new HttpRequestMessage(HttpMethod.Post, "/api/do?action=auto"); act.Headers.Add("X-Pin", "123456");
+    bool before = settings.AutoSwitchProfiles; http.SendAsync(act).Wait(); True(settings.AutoSwitchProfiles != before, "toggle");
+    for (int i = 0; i < 5; i++) { var bad = new HttpRequestMessage(HttpMethod.Get, "/api/state"); bad.Headers.Add("X-Pin", "000000"); http.SendAsync(bad).Wait(); }
+    var good = new HttpRequestMessage(HttpMethod.Get, "/api/state"); good.Headers.Add("X-Pin", "123456");
+    True((int)http.SendAsync(good).Result.StatusCode == 429, "locked out after 5 bad PINs");
+    Directory.Delete(dir, true);
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

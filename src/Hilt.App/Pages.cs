@@ -14,7 +14,7 @@ using Hilt.Platform;
 namespace Hilt.App;
 
 /// <summary>All pages, built in code. Each takes the runtime and the active profile.</summary>
-public sealed class Pages
+public sealed partial class Pages
 {
     private readonly HiltRuntime _rt;
     private readonly MainWindow _win;
@@ -64,7 +64,7 @@ public sealed class Pages
         if (LiveView != null) { LiveView.Snap = s; LiveView.InvalidateVisual(); }
         if (DeviceText != null)
             DeviceText.Text = s.Device == null ? "No controller found. Plug in the cable or the R10 dongle, or pair Bluetooth." :
-                $"{s.Device.Name}\nMode: {s.Device.Mode}   ·   gyro: {(s.Device.HasGyro ? "yes" : "no")}   ·   paddles via SDL: {(s.Device.HasPaddles ? "yes" : "no (use paddle keys)")}";
+                $"{s.Device.Name}  ({Ui.Spaced(s.Device.Brand.ToString())})\nMode: {s.Device.Mode}   ·   gyro: {(s.Device.HasGyro ? "yes" : "no")}   ·   paddles via SDL: {(s.Device.HasPaddles ? "yes" : "no (use paddle keys)")}";
         if (AdviceText != null) AdviceText.Text = s.Device?.ModeAdvice ?? "";
         if (StatusText != null)
             StatusText.Text = $"Engine {s.LoopHz:0} Hz   ·   input updates {s.InputHz:0}/s (move a stick)\n" +
@@ -143,7 +143,8 @@ public sealed class Pages
                     Ui.Check("Set light colour from Hilt", () => P.Light.Enabled, v => P.Light.Enabled = v),
                     Ui.Slider("Red", () => P.Light.R, v => P.Light.R = (byte)v, 0, 255, 1, "0"),
                     Ui.Slider("Green", () => P.Light.G, v => P.Light.G = (byte)v, 0, 255, 1, "0"),
-                    Ui.Slider("Blue", () => P.Light.B, v => P.Light.B = (byte)v, 0, 255, 1, "0")), $"Editing: {P.Name}"))));
+                    Ui.Slider("Blue", () => P.Light.B, v => P.Light.B = (byte)v, 0, 255, 1, "0")), $"Editing: {P.Name}"),
+                Ui.Card(ProfileTools(), "Undo, share and compare"))));
     }
 
     private string Unique(string baseName) { var n = baseName; int i = 2; while (_rt.Store.Profiles.Any(p => p.Name == n)) n = $"{baseName} {i++}"; return n; }
@@ -321,7 +322,7 @@ public sealed class Pages
         return Scroll(Ui.Stack(Ui.H1("Sticks"),
             Ui.Note("The Saber Plus JS13 Pro TMR sticks barely drift, so you can run a much smaller deadzone than stock. Use the Tester page to measure yours and auto-calibrate. " +
                     "For CoD, set the in-game deadzone to 0 so Hilt's settings are the only ones applied."),
-            Wrap(StickCard("Left stick", P.LeftStick, true), StickCard("Right stick", P.RightStick, false))));
+            Wrap(StickCard("Left stick", P.LeftStick, true), StickCard("Right stick", P.RightStick, false), AimCard())));
     }
 
     private UIElement StickCard(string title, StickSettings s, bool left)
@@ -347,6 +348,8 @@ public sealed class Pages
             Ui.Slider("Exponent", () => s.Exponent, v => { s.Exponent = v; Redraw(); }, 0.3, 4, 0.05, "0.00", "For the Exponential curve."),
             custom,
             Ui.Slider("Sensitivity", () => s.Sensitivity, v => { s.Sensitivity = v; Redraw(); }, 0.3, 2.5, 0.01),
+            Ui.Slider("Ramp-up time (s)", () => s.RampTime, v => s.RampTime = v, 0, 1, 0.01, "0.00", "Speed builds to full over this time after leaving centre. 0 = off."),
+            Ui.Slider("Ramp start speed", () => s.RampStart, v => s.RampStart = v, 0.1, 1, 0.01, "0.00"),
             Ui.Enum("Outer gate", () => s.Gate, v => s.Gate = v),
             Ui.Slider("Anti-shake", () => s.AntiShake, v => s.AntiShake = v, 0, 10, 0.1, "0.0", "Smooths tiny jitter while keeping fast flicks sharp (One-Euro filter). 0 = off."),
             Ui.Slider("RC filter (Hz)", () => s.RcFilterHz, v => s.RcFilterHz = v, 0, 120, 1, "0", "Low-pass filter. Lower = smoother but laggier. 0 = off. 40-60 is subtle."),
@@ -509,7 +512,8 @@ public sealed class Pages
         _rt.Analyzing = true;
         return Scroll(Ui.Stack(Ui.H1("Tester & calibration"),
             Ui.Note("1) Leave both sticks alone for 3 seconds.  2) Roll each stick slowly around the edge 3-4 times.  3) Squeeze each trigger fully.  4) Press every button. Then apply."),
-            Wrap(Ui.Card(_lv, "Left stick"), Ui.Card(_rv, "Right stick"), Ui.Card(_testText, "Results")),
+            Wrap(Ui.Card(_lv, "Left stick"), Ui.Card(_rv, "Right stick"), Ui.Card(_testText, "Results"), Ui.Card(TesterExtras(), "Latency and back buttons")),
+            Ui.Card(RecordCompare(), "Record and compare profiles"),
             Wrap(
                 Ui.Btn("Reset test", () => { _rt.LeftAnalyzer.Reset(); _rt.RightAnalyzer.Reset(); _rt.LtAnalyzer.Reset(); _rt.RtAnalyzer.Reset(); _rt.Tester.Reset(); }),
                 Ui.Btn("Apply suggested deadzones", ApplyDeadzones, true),
@@ -548,6 +552,7 @@ public sealed class Pages
             $"LT range {_rt.LtAnalyzer.Min:0.000}–{_rt.LtAnalyzer.Max:0.000}   RT range {_rt.RtAnalyzer.Min:0.000}–{_rt.RtAnalyzer.Max:0.000}\n" +
             $"Input updates: {s.InputHz:0}/s  (≈1000 wired/2.4G, ≈125 Bluetooth while moving)\n" +
             $"Presses: {presses}\nSwitch bounce (double-click faults): {bounces}";
+        TickTesterExtras(s);
     }
 
     // ===================================================================== SETUP
@@ -595,7 +600,9 @@ public sealed class Pages
                             "the two back buttons and two top buttons to keyboard keys F13–F16 (keys no real keyboard has). Hilt catches those keys, hides them, and turns them into real buttons you can map here."),
                     Ui.Check("Capture paddle keys", () => st.PaddleKeyCapture, v => { st.PaddleKeyCapture = v; if (v) _rt.Hook.Start(); else _rt.Hook.Dispose(); st.Save(); }),
                     keyRows, learnTarget), "Back & extra buttons"),
+                Ui.Card(RemoteCard(), "Phone remote"),
                 Ui.Card(Ui.Stack(
+                    Ui.Btn("Run the setup wizard again", () => _win.Go("Welcome")),
                     Ui.Check("Start with Windows", () => st.StartWithWindows, v => { st.StartWithWindows = v; Startup.Set(v); st.Save(); }),
                     Ui.Check("Start minimised to tray", () => st.StartMinimized, v => { st.StartMinimized = v; st.Save(); }),
                     Ui.Check("Show overlay when profile changes", () => st.ShowOverlayOnSwitch, v => { st.ShowOverlayOnSwitch = v; st.Save(); }),
@@ -663,6 +670,7 @@ public sealed class Pages
                     output.Text = $"{res.Count} feature reports answered → {file}";
                 }),
                 Ui.Btn("Open logs", () => Process.Start("explorer.exe", LogDir()))),
-            output));
+            output,
+            Ui.Card(DiffCard(LogDir), "Compare two captures")));
     }
 }

@@ -32,6 +32,11 @@ public sealed class AppSettings
     /// <summary>Engine tick in Hz when the input source can't push events (polling fallback).</summary>
     public int TickHz { get; set; } = 1000;
     public bool OutputEnabled { get; set; } = true;
+    public bool FirstRunDone { get; set; }
+    /// <summary>Phone remote: a small web page on your home network (PIN protected).</summary>
+    public bool RemoteEnabled { get; set; }
+    public int RemotePort { get; set; } = 47800;
+    public string RemotePin { get; set; } = Random.Shared.Next(100000, 999999).ToString();
     public double OverlayX { get; set; } = 40;
     public double OverlayY { get; set; } = 40;
 

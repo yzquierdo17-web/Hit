@@ -3,7 +3,7 @@ using Hilt.Core.Processing;
 
 namespace Hilt.Core.Engine;
 
-public enum EngineEvent { ProfileNext, ProfilePrev, GyroToggled, GyroCalibrateStart, GyroCalibrateEnd, TurboToggled, LayerChanged, OverlayToggle }
+public enum EngineEvent { ProfileNext, ProfilePrev, GyroToggled, GyroCalibrateStart, GyroCalibrateEnd, TurboToggled, LayerChanged, OverlayToggle, MenuOpen, MenuClose }
 
 /// <summary>
 /// The heart of Hilt: raw Saber Plus state in → processed virtual pad + keyboard/mouse out.
@@ -46,6 +46,11 @@ public sealed class MappingEngine
     public Vec2 LastGyroRate { get; private set; }
     public bool GyroActive { get; private set; }
     public event Action<EngineEvent>? Event;
+    public event Action<MenuNav>? MenuNavigate;
+    public bool MenuOpen { get; private set; }
+    public bool GyroUserEnabled { get => !_gyroOffByUser; set => _gyroOffByUser = !value; }
+    private Btn _menuPrev;
+    private float _slowBlend;
 
     public void SetProfile(Profile p)
     {
@@ -109,7 +114,7 @@ public sealed class MappingEngine
         // ---------- collect actions ----------
         Btn padBtn = Btn.None; float extraLt = 0, extraRt = 0;
         var wantKeys = new HashSet<ushort>(); var wantMouse = new HashSet<int>();
-        bool gyroHeldAction = false;
+        bool gyroHeldAction = false, overlayHeld = false;
         var nowSeen = new HashSet<ActionBinding>();
         foreach (var a in active)
         {
@@ -143,7 +148,7 @@ public sealed class MappingEngine
                     if (edge) { Gyro.BeginCalibration(); Event?.Invoke(EngineEvent.GyroCalibrateStart); }
                     break;
                 case ActionKind.TurboToggle: if (edge) { TurboEnabled = !TurboEnabled; Event?.Invoke(EngineEvent.TurboToggled); } break;
-                case ActionKind.Overlay: if (edge) Event?.Invoke(EngineEvent.OverlayToggle); break;
+                case ActionKind.Overlay: overlayHeld = true; break;
             }
         }
         // Macros stop on release for WhileHeld mode
@@ -196,11 +201,43 @@ public sealed class MappingEngine
             }
         }
 
+        // ---------- aim slowdown (e.g. while aiming down sights) ----------
+        var slow = p.AimSlowdown;
+        if (slow.Enabled)
+        {
+            bool held = raw.Has(slow.Button);
+            float target = held ? 1f : 0f;
+            float blendStep = slow.Blend <= 0 ? 1f : dt / slow.Blend;
+            _slowBlend = target > _slowBlend ? Math.Min(target, _slowBlend + blendStep) : Math.Max(target, _slowBlend - blendStep);
+            float k = 1f - (1f - slow.Scale) * _slowBlend;
+            outR *= k;
+            if (slow.AffectsGyro) { mouseDx = (int)MathF.Round(mouseDx * k); mouseDy = (int)MathF.Round(mouseDy * k); }
+        }
+
         // ---------- triggers ----------
         bool ltRemapped = p.Map.ContainsKey(Btn.LTDigital) || LayerHas(Btn.LTDigital);
         bool rtRemapped = p.Map.ContainsKey(Btn.RTDigital) || LayerHas(Btn.RTDigital);
         float outLt = Math.Max(ltRemapped ? 0 : ltv, extraLt);
         float outRt = Math.Max(rtRemapped ? 0 : rtv, extraRt);
+
+        // ---------- quick menu: games get a neutral pad while it's open ----------
+        if (overlayHeld != MenuOpen)
+        {
+            MenuOpen = overlayHeld;
+            _menuPrev = raw.Buttons;
+            Event?.Invoke(MenuOpen ? EngineEvent.MenuOpen : EngineEvent.MenuClose);
+        }
+        if (MenuOpen)
+        {
+            Btn pressedNow = raw.Buttons & ~_menuPrev;
+            if ((pressedNow & Btn.DUp) != 0) MenuNavigate?.Invoke(MenuNav.Up);
+            if ((pressedNow & Btn.DDown) != 0) MenuNavigate?.Invoke(MenuNav.Down);
+            if ((pressedNow & Btn.DLeft) != 0) MenuNavigate?.Invoke(MenuNav.Left);
+            if ((pressedNow & Btn.DRight) != 0) MenuNavigate?.Invoke(MenuNav.Right);
+            _menuPrev = raw.Buttons;
+            padBtn = Btn.None; outL = outR = default; outLt = outRt = 0;
+            wantKeys.Clear(); wantMouse.Clear(); mouseDx = mouseDy = 0;
+        }
 
         // ---------- emit ----------
         var o = new OutputPad

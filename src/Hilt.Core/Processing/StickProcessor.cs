@@ -30,6 +30,14 @@ public sealed class StickProcessor
         v.Y = _ry.Step(_ey.Step(v.Y, dt), dt);
 
         v = ApplyDeadzone(v, s);
+
+        // Ramp-up: speed builds from RampStart to full over RampTime after leaving centre.
+        if (v.Length < 1e-4f || _rampSince < 0) _rampSince = now;
+        if (s.RampTime > 0)
+        {
+            float t = (float)Math.Clamp((now - _rampSince) / s.RampTime, 0, 1);
+            v *= s.RampStart + (1f - s.RampStart) * t;
+        }
         if (s.EightWay) v = EightWay(v);
         v = ApplyGate(v, s.Gate);
 
@@ -41,6 +49,7 @@ public sealed class StickProcessor
     }
 
     private Vec2 _snapRef;
+    private double _rampSince = -1;
     private static float Dot(Vec2 a, Vec2 b) => a.X * b.X + a.Y * b.Y;
 
     public static Vec2 ApplyDeadzone(Vec2 v, StickSettings s)
@@ -117,5 +126,5 @@ public sealed class StickProcessor
         return new Vec2(MathF.Cos(snap) * m, MathF.Sin(snap) * m);
     }
 
-    public void Reset() { _ex.Reset(); _ey.Reset(); _rx.Reset(); _ry.Reset(); _snapUntil = 0; }
+    public void Reset() { _ex.Reset(); _ey.Reset(); _rx.Reset(); _ry.Reset(); _snapUntil = 0; _rampSince = -1; }
 }

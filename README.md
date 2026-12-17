@@ -50,6 +50,20 @@ The official Leadjoy app still handles firmware updates and the profiles stored 
 - HidHide one-click "hide the real controller" (stops double input)
 - HID lab: lists the controller's HID interfaces and records raw reports, read-only (see `docs/PROTOCOL.md`)
 
+## New in 1.1
+
+- **Setup wizard** on first launch: checks drivers, controller mode and back buttons, and hides the real controller
+- **Aim slowdown:** slower right stick while LT is held, blended smoothly
+- **Stick ramp-up:** speed builds over a set time after the stick leaves centre
+- **In-game quick menu:** hold Home and use the D-pad to change profile, gyro, slowdown, sensitivity, turbo, rumble or output, then release Home to close
+- **Phone remote:** open a web page on your phone (same Wi-Fi, PIN protected) to switch profiles, toggle features, adjust sensitivity and check battery
+- **Undo, "revert to when opened" and "what changed?"** for profile edits
+- **Share codes** (`HILT1:…`) for trading profiles
+- **Latency readout and back-button source check:** the Tester shows whether Windows sees the back buttons directly in the current mode
+- **Record and compare:** record real stick movement and replay it through two profiles, shown side by side on a graph
+- **More presets:** CoD + Gyro (aim-assist friendly), GameSir G7 SE, DualSense. Any controller SDL supports works, including DualSense gyro, touchpad and light bar, so Hilt covers what Controller Pro did
+- **HID lab capture comparison**, a step toward decoding the Leadjoy onboard-settings protocol
+
 ## Quick start
 
 1. Install **ViGEmBus**, which provides the virtual controller, and **HidHide**, which stops double input. Both are free and made by Nefarius.

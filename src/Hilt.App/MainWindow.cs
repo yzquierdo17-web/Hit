@@ -23,8 +23,11 @@ public sealed class MainWindow : Window
     private bool _dirty, _exiting;
     private string _page = "Dashboard";
     public readonly List<string> Notices = new();
+    public readonly Hilt.Core.Profiles.ProfileHistory History = new();
+    private string _baseline = "";
+    private bool _menuShown, _keepHistoryOnce;
 
-    private static readonly string[] PageNames = { "Dashboard", "Profiles", "Buttons", "Sticks", "Triggers", "Gyro", "Macros", "Tester", "Setup", "HID lab" };
+    private static readonly string[] PageNames = { "Welcome", "Dashboard", "Profiles", "Buttons", "Sticks", "Triggers", "Gyro", "Macros", "Tester", "Setup", "HID lab" };
 
     public MainWindow(HiltRuntime rt)
     {
@@ -53,8 +56,8 @@ public sealed class MainWindow : Window
 
         Ui.Changed = () => _dirty = true;
         _rt.Notice += n => Dispatcher.InvokeAsync(() => Notify(n));
-        _rt.ProfileChanged += () => Dispatcher.InvokeAsync(() => { if (_page != "Tester" && _page != "HID lab" && _page != "Setup") Rebuild(); RefreshTray(); });
-        _rt.EngineEvent += e => { if (e == EngineEvent.OverlayToggle) Dispatcher.InvokeAsync(() => _overlay.Flash($"{_rt.Active.Name}\n{_rt.Active.Notes}", 4)); };
+        _rt.ProfileChanged += () => Dispatcher.InvokeAsync(() => { if (_keepHistoryOnce) _keepHistoryOnce = false; else ResetHistory(); if (_page != "Tester" && _page != "HID lab" && _page != "Setup" && _page != "Welcome") Rebuild(); RefreshTray(); });
+        ResetHistory();
 
         _fast = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
         _fast.Tick += (_, _) => TickFast();
@@ -63,7 +66,7 @@ public sealed class MainWindow : Window
         _fast.Start(); _slow.Start();
 
         SetupTray();
-        _nav.SelectedIndex = 0;
+        _nav.SelectedIndex = rt.Settings.FirstRunDone ? 1 : 0;
         Closing += (_, e) => { if (!_exiting) { e.Cancel = true; Hide(); _tray?.ShowBalloonTip(1500, "Hilt", "Still running in the tray.", Forms.ToolTipIcon.None); } };
     }
 
@@ -72,6 +75,7 @@ public sealed class MainWindow : Window
         if (_page != "Tester") _rt.Analyzing = false;
         _content.Content = _page switch
         {
+            "Welcome" => _pages.Welcome(),
             "Dashboard" => _pages.Dashboard(),
             "Profiles" => _pages.Profiles(),
             "Buttons" => _pages.ButtonsPage(),
@@ -88,8 +92,11 @@ public sealed class MainWindow : Window
 
     private void TickFast()
     {
-        if (!IsVisible) return;
         var s = _rt.Snapshot;
+        // In-game quick menu (hold Home) lives in the overlay, even when this window is hidden.
+        if (s.Menu != null) { _overlay.Show(s.Menu); _menuShown = true; }
+        else if (_menuShown) { _menuShown = false; _overlay.Flash("Closed", 0.6); }
+        if (!IsVisible) return;
         switch (_page)
         {
             case "Dashboard": _pages.Tick(s); break;
@@ -97,12 +104,24 @@ public sealed class MainWindow : Window
             case "Triggers": _pages.TickTriggers(s); break;
             case "Gyro": _pages.TickGyro(s); break;
             case "Tester": _pages.TickTester(s); break;
+            case "Welcome": _pages.TickWelcome(s); break;
         }
     }
 
     private void TickSlow()
     {
-        if (_dirty) { _dirty = false; try { _rt.Store.Save(_rt.Active); _rt.Settings.Save(); } catch (Exception e) { Notify("Save failed: " + e.Message); } }
+        if (_rt.Dirty) { _rt.Dirty = false; _dirty = true; }
+        if (_dirty)
+        {
+            _dirty = false;
+            try
+            {
+                var now = Hilt.Core.Profiles.ProfileStore.Serialize(_rt.Active);
+                if (now != _baseline) { History.PushJson(_baseline); _baseline = now; }
+                _rt.Store.Save(_rt.Active); _rt.Settings.Save();
+            }
+            catch (Exception e) { Notify("Save failed: " + e.Message); }
+        }
         if (_page == "Dashboard") _pages.TickSlow();
         if (_tray != null)
         {
@@ -111,6 +130,27 @@ public sealed class MainWindow : Window
             _tray.Text = text.Length > 63 ? text[..63] : text;
         }
     }
+
+    public void ResetHistory()
+    {
+        History.Clear(); History.MarkSaved(_rt.Active);
+        _baseline = Hilt.Core.Profiles.ProfileStore.Serialize(_rt.Active);
+    }
+
+    /// <summary>Put an older version of the active profile back (undo / revert / paste).</summary>
+    public void ApplyProfileVersion(Hilt.Core.Model.Profile version, bool keepHistory)
+    {
+        var old = _rt.Active;
+        version.Name = old.Name;
+        var nu = _rt.Store.Replace(old, version);
+        _baseline = Hilt.Core.Profiles.ProfileStore.Serialize(nu);
+        _keepHistoryOnce = keepHistory;
+        _rt.SwitchProfile(nu, false);
+    }
+
+    public void SaveNow() => _dirty = true;
+
+    public void Go(string page) { int i = Array.IndexOf(PageNames, page); if (i >= 0) _nav.SelectedIndex = i; }
 
     public void Notify(string msg)
     {
@@ -181,9 +221,17 @@ public sealed class Overlay : Window
         SourceInitialized += (_, _) => ClickThrough.Apply(this);
     }
 
+    public void Show(string text)
+    {
+        _hide.Stop();
+        if (_text.Text != text) _text.Text = text;
+        _text.FontFamily = new FontFamily("Consolas");
+        if (!IsVisible) Show();
+    }
+
     public void Flash(string text, double seconds)
     {
-        _text.Text = text;
+        _text.Text = text; _text.FontFamily = new FontFamily("Segoe UI");
         if (!IsVisible) Show();
         _hide.Stop(); _hide.Interval = TimeSpan.FromSeconds(seconds); _hide.Start();
     }
