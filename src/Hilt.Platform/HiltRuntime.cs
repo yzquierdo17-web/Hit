@@ -152,6 +152,26 @@ public sealed class HiltRuntime : IDisposable
 
     public void TestRumble() => Post(() => Source.Rumble(0.8f, 0.8f, 400));
 
+    /// <summary>Everything needed to work out why a game isn't responding. Paste it to whoever's helping.</summary>
+    public string Diagnostics()
+    {
+        var s = Snapshot; var d = s.Device; var b = Battery;
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Hilt {typeof(HiltRuntime).Assembly.GetName().Version}  ·  {DateTime.Now:s}  ·  Windows {Environment.OSVersion.Version}");
+        sb.AppendLine($"Profile: {s.Profile}  ·  output type {Engine.Profile.Output}  ·  send to games: {Settings.OutputEnabled}  ·  auto-switch: {Settings.AutoSwitchProfiles}");
+        sb.AppendLine($"Virtual pad: {(s.OutputOn ? "ON" : "OFF")}  ·  {(_pad != null ? $"{_pad.Type}, XInput slot {(_pad.UserIndex >= 0 ? (_pad.UserIndex + 1).ToString() : "unknown")}" : "none")}  ·  status: {s.Status}");
+        sb.AppendLine($"Controller: {(d == null ? "none" : $"{d.Name} [{d.Vendor:X4}:{d.Product:X4}] mode {d.Mode}, gyro {d.HasGyro}")}  ·  read via {Source.Backend}");
+        sb.AppendLine($"Input: {s.InputHz:0}/s  ·  engine {s.LoopHz:0} Hz  ·  battery {b.Percent}% {b.State} {b.Connection}");
+        sb.AppendLine($"Raw now: buttons {s.Raw.Buttons}  L {s.Raw.LeftStick}  R {s.Raw.RightStick}  LT {s.Raw.LeftTrigger:0.00} RT {s.Raw.RightTrigger:0.00}");
+        sb.AppendLine($"Sent now: buttons {s.Output.Buttons}  L {s.Output.LeftStick}  R {s.Output.RightStick}  LT {s.Output.LeftTrigger:0.00} RT {s.Output.RightTrigger:0.00}");
+        sb.AppendLine($"Quick menu open: {Engine.MenuOpen}  ·  paddle key hook: {Hook.Running}  ·  HidHide installed: {HidHide.Installed}");
+        sb.AppendLine($"In front: {s.Foreground ?? "-"}  ·  Steam running: {System.Diagnostics.Process.GetProcessesByName("steam").Length > 0}");
+        sb.AppendLine("SDL devices:");
+        foreach (var x in Source.Devices) sb.AppendLine($"  {x.Name} [{x.Vendor:X4}:{x.Product:X4}] {x.Mode}{(x.Index == d?.Index ? "  ← in use" : "")}");
+        try { sb.AppendLine(XInputDirect.Describe(_pad?.UserIndex ?? -1)); } catch (Exception e) { sb.AppendLine("XInput check failed: " + e.Message); }
+        return sb.ToString();
+    }
+
     private void EnsurePad()
     {
         var want = Settings.OutputEnabled ? Engine.Profile.Output : VirtualPadType.None;
@@ -240,6 +260,7 @@ public sealed class HiltRuntime : IDisposable
             if (now - lastFg > 0.5)
             {
                 lastFg = now;
+                if (_pad != null && Source.IgnorePlayerIndex < 0 && _pad.UserIndex >= 0) Source.IgnorePlayerIndex = _pad.UserIndex;
                 fg = Foreground.ProcessName();
                 _lastFg = fg;
                 if (_manualFg != null && fg != _manualFg && fg != null && !fg.Equals("Hilt.exe", StringComparison.OrdinalIgnoreCase)) _manualFg = null;

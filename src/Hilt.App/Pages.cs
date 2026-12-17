@@ -55,7 +55,14 @@ public sealed partial class Pages
             Ui.H1("Saber Plus"),
             LiveView,
             Wrap(
-                Ui.Card(Ui.Stack(DeviceText, AdviceText, Ui.Labeled("Controller", devices), BatteryText, Ui.Btn("Test rumble", _rt.TestRumble)), "Controller"),
+                Ui.Card(Ui.Stack(DeviceText, AdviceText, Ui.Labeled("Controller", devices), BatteryText,
+                    Ui.Row(Ui.Btn("Test rumble", _rt.TestRumble),
+                           Ui.Btn("Copy diagnostics", () =>
+                           {
+                               var report = _rt.Diagnostics() + "\nRecent activity:\n" + string.Join("\n", _win.Notices.TakeLast(15));
+                               Clipboard.SetText(report);
+                               _win.Notify("Diagnostics copied — paste them into the chat");
+                           }, true))), "Controller"),
                 Ui.Card(Ui.Stack(Ui.Labeled("Active profile", profilePick), output, auto, StatusText), "Output"),
                 Ui.Card(NoticeList, "Activity"))));
     }
@@ -69,7 +76,7 @@ public sealed partial class Pages
         if (AdviceText != null) AdviceText.Text = s.Device?.ModeAdvice ?? "";
         if (StatusText != null)
             StatusText.Text = $"Engine {s.LoopHz:0} Hz   ·   input updates {s.InputHz:0}/s (move a stick)\n" +
-                              $"Virtual pad: {(s.OutputOn ? "on" : "off")}   ·   in front: {s.Foreground ?? "-"}\n{s.Status}";
+                              $"Virtual pad: {(s.OutputOn ? "on" : "off")}   ·   read via {_rt.Source.Backend}   ·   in front: {s.Foreground ?? "-"}\n{s.Status}";
     }
 
     public void TickSlow()

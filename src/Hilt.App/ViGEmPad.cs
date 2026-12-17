@@ -16,7 +16,16 @@ public sealed class ViGEmPad : IVirtualPad
     private readonly IXbox360Controller? _x;
     private readonly IDualShock4Controller? _ds;
     public VirtualPadType Type { get; }
-    public int UserIndex { get; private set; } = -1;
+    private int _userIndex = -1;
+    /// <summary>Windows assigns the XInput slot shortly after connecting, so keep asking until it's known.</summary>
+    public int UserIndex
+    {
+        get
+        {
+            if (_userIndex < 0 && _x != null) { try { _userIndex = _x.UserIndex; } catch { } }
+            return _userIndex;
+        }
+    }
     public event Action<float, float>? Rumble;
 
     public static bool DriverAvailable()
@@ -41,7 +50,7 @@ public sealed class ViGEmPad : IVirtualPad
             _x.AutoSubmitReport = false;
             _x.FeedbackReceived += (_, e) => Rumble?.Invoke(e.LargeMotor / 255f, e.SmallMotor / 255f);
             _x.Connect();
-            try { UserIndex = _x.UserIndex; } catch { UserIndex = -1; }
+            for (int i = 0; i < 20 && UserIndex < 0; i++) System.Threading.Thread.Sleep(25);
         }
     }
 

@@ -91,6 +91,11 @@ The remote can't be reached from outside your home network. After 5 wrong PINs i
 
 ## Troubleshooting
 
+- **Hilt sees the controller but the game doesn't respond:**
+  1. Check the Dashboard says *Virtual pad: on*. If it doesn't, install ViGEmBus and restart Hilt.
+  2. In Steam, disable Steam Input for the game.
+  3. Click **Copy diagnostics** on the Dashboard and paste it to whoever is helping you.
+
 - **"SDL3.dll is missing":** run `bootstrap.ps1`, or use the release zip, which includes it.
 - **"Virtual pad unavailable":** ViGEmBus isn't installed.
 - **The game shows two controllers or inputs double up:** do step 4.
