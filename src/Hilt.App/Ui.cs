@@ -49,8 +49,9 @@ public static class Ui
         return b;
     }
 
-    public static FrameworkElement Slider(string label, Func<float> get, Action<float> set, double min, double max, double step = 0.01, string fmt = "0.00", string? tip = null)
+    public static FrameworkElement Slider(string label, Func<float> get, Action<float> set, double min, double max, double step = 0.01, string fmt = "0.00", string? tip = null, bool app = false)
     {
+        Action Touch = app ? () => { } : Ui.Touch;
         var g = new Grid { Margin = new Thickness(0, 3, 0, 3) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -70,8 +71,9 @@ public static class Ui
         return g;
     }
 
-    public static CheckBox Check(string label, Func<bool> get, Action<bool> set, string? tip = null)
+    public static CheckBox Check(string label, Func<bool> get, Action<bool> set, string? tip = null, bool app = false)
     {
+        Action Touch = app ? () => { } : Ui.Touch;
         var c = new CheckBox { Content = label, IsChecked = get(), Foreground = Text, Margin = new Thickness(0, 4, 12, 4), ToolTip = tip };
         c.Checked += (_, _) => { set(true); Touch(); };
         c.Unchecked += (_, _) => { set(false); Touch(); };
@@ -104,8 +106,9 @@ public static class Ui
         return g;
     }
 
-    public static TextBox Input(string text, Action<string> onCommit, double width = 220, bool multiline = false)
+    public static TextBox Input(string text, Action<string> onCommit, double width = 220, bool multiline = false, bool app = false)
     {
+        Action Touch = app ? () => { } : Ui.Touch;
         var t = new TextBox
         {
             Text = text, Width = width, Background = Panel2, Foreground = Text, BorderBrush = Line, Padding = new Thickness(6, 4, 6, 4),

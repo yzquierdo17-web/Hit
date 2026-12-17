@@ -50,6 +50,13 @@ The official Leadjoy app still handles firmware updates and the profiles stored 
 - HidHide one-click "hide the real controller" (stops double input)
 - HID lab: lists the controller's HID interfaces and records raw reports, read-only (see `docs/PROTOCOL.md`)
 
+## New in 1.2
+
+- **Apply button:** edits wait until you press Apply or Ctrl+S. Discard throws them away, and an optional "Apply instantly" mode sends every change straight to the controller. Undo now steps back through your Applies.
+- **Aim-assist check (Sticks page):** flags anything in a profile that weakens CoD's aim assist or adds delay, including big right-stick deadzones, stacked curves, heavy smoothing, mouse gyro and flick stick. A "Tune for aim assist" button fixes them in one click.
+- **Warzone (Saber Plus) profile**, plus one-click assignment to `cod.exe`
+- New built-in presets now appear automatically after an update
+
 ## New in 1.1
 
 - **Setup wizard** on first launch: checks drivers, controller mode and back buttons, and hides the real controller

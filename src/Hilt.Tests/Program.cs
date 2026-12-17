@@ -245,6 +245,11 @@ T("store saves presets and matches games", () =>
     True(st.ForProcess("DeltaForceClient-Win64-Shipping.exe")?.Name == "Delta Force", "df");
     True(st.ForProcess("notepad.exe") is null, "none");
     var st2 = new ProfileStore(dir); st2.Load(); True(st2.Profiles.Count == st.Profiles.Count, "reload");
+    st2.Delete(st2.Profiles.First(x => x.Name == "Racing"));
+    var st3 = new ProfileStore(dir); st3.Load(); True(st3.Profiles.All(x => x.Name != "Racing"), "deleted preset stays deleted");
+    File.WriteAllLines(Path.Combine(dir, ".presets"), new[] { "Default" });
+    File.Delete(st3.PathFor("Delta Force"));
+    var st4 = new ProfileStore(dir); st4.Load(); True(st4.Profiles.Any(x => x.Name == "Delta Force"), "new preset added on update");
     Directory.Delete(dir, true);
 });
 T("polling meter reads 1000 Hz", () =>
@@ -350,7 +355,7 @@ T("DualSense + brand detection", () =>
     True(DeviceInfo.BrandOf(0, "Leadjoy Saber Plus") == Brand.LeadjoySaber, "saber");
     True(DeviceInfo.BrandOf(0x3537, "") == Brand.GameSir, "gamesir");
 });
-T("presets include new profiles", () => True(Presets.All().Count() == 9, $"{Presets.All().Count()}"));
+T("presets include new profiles", () => True(Presets.All().Count() == 10, $"{Presets.All().Count()}"));
 
 T("phone remote: page, PIN, state, actions, lockout", () =>
 {
@@ -371,6 +376,21 @@ T("phone remote: page, PIN, state, actions, lockout", () =>
     var good = new HttpRequestMessage(HttpMethod.Get, "/api/state"); good.Headers.Add("X-Pin", "123456");
     True((int)http.SendAsync(good).Result.StatusCode == 429, "locked out after 5 bad PINs");
     Directory.Delete(dir, true);
+});
+
+T("aim assist review flags problems and Tune fixes them", () =>
+{
+    var p = new Profile { RightStick = { InnerDeadzone = 0.12f, Curve = CurveKind.Exponential, AntiShake = 5 }, Gyro = { Output = GyroOutput.Mouse }, FlickStick = { Enabled = true } };
+    var bad = AimAssist.Review(p).Count(c => !c.Ok); True(bad >= 5, $"bad {bad}");
+    AimAssist.Tune(p, gameRightMin: 0.05f);
+    var still = AimAssist.Review(p).Where(c => !c.Ok).Select(c => c.Text).ToList(); True(still.Count == 0, string.Join(" | ", still));
+    Eq(p.RightStick.AntiDeadzone, 0.06f);
+});
+T("Warzone preset passes the aim assist review", () =>
+{
+    var still = AimAssist.Review(AimAssist.WarzonePreset()).Where(c => !c.Ok).Select(c => c.Text).ToList(); True(still.Count == 0, string.Join(" | ", still));
+    foreach (var pr in Presets.All().Where(x => x.Name.Contains("Call of Duty") || x.Name.Contains("CoD")))
+    { var w = AimAssist.Review(pr).Where(c => !c.Ok).Select(c => c.Text).ToList(); True(w.Count == 0, pr.Name + ": " + string.Join(" | ", w)); }
 });
 
 Console.WriteLine($"\n{pass} passed, {fail} failed");

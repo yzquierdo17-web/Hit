@@ -19,7 +19,8 @@ public sealed partial class Pages
     private readonly HiltRuntime _rt;
     private readonly MainWindow _win;
     public Pages(HiltRuntime rt, MainWindow win) { _rt = rt; _win = win; }
-    private Profile P => _rt.Active;
+    /// <summary>The profile being edited (a copy — changes go live when you press Apply).</summary>
+    private Profile P => _win.Editing;
 
     private static ScrollViewer Scroll(UIElement e) => new() { Content = e, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(20) };
     private static WrapPanel Wrap(params UIElement[] e) { var w = new WrapPanel(); foreach (var x in e) w.Children.Add(x); return w; }
@@ -35,9 +36,9 @@ public sealed partial class Pages
         NoticeList = new ListBox { Height = 160, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line };
         foreach (var n in _win.Notices) NoticeList.Items.Insert(0, n);
 
-        var profilePick = Ui.Combo(_rt.Store.Profiles.Select(p => p.Name).ToList(), _rt.Store.Profiles.IndexOf(P), i => _rt.SelectProfile(_rt.Store.Profiles[i]), 300);
-        var output = Ui.Check("Send to games (virtual controller + keys)", () => _rt.Settings.OutputEnabled, v => _rt.SetOutputEnabled(v));
-        var auto = Ui.Check("Switch profile automatically by game", () => _rt.Settings.AutoSwitchProfiles, v => _rt.Settings.AutoSwitchProfiles = v);
+        var profilePick = Ui.Combo(_rt.Store.Profiles.Select(p => p.Name).ToList(), _rt.Store.Profiles.IndexOf(_rt.Active), i => { if (_rt.Store.Profiles[i] != _rt.Active && _win.ConfirmLeaveEdits()) _rt.SelectProfile(_rt.Store.Profiles[i]); }, 300);
+        var output = Ui.Check("Send to games (virtual controller + keys)", () => _rt.Settings.OutputEnabled, v => _rt.SetOutputEnabled(v), app: true);
+        var auto = Ui.Check("Switch profile automatically by game", () => _rt.Settings.AutoSwitchProfiles, v => _rt.Settings.AutoSwitchProfiles = v, app: true);
 
         var devices = new ComboBox { Width = 300, Margin = new Thickness(6, 0, 0, 0) };
         void FillDevices()
@@ -84,15 +85,17 @@ public sealed partial class Pages
     public UIElement Profiles()
     {
         var list = new ListBox { Width = 280, Height = 360, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line };
-        foreach (var p in _rt.Store.Profiles) list.Items.Add(p.Name + (p == P ? "   ●" : ""));
-        list.SelectedIndex = _rt.Store.Profiles.IndexOf(P);
+        foreach (var p in _rt.Store.Profiles) list.Items.Add(p.Name + (p == _rt.Active ? "   ● active" : "") + (p.Name == _win.EditingOf ? "   ✎" : ""));
+        list.SelectedIndex = _rt.Store.Profiles.FindIndex(p => p.Name == _win.EditingOf);
         Profile? Sel() => list.SelectedIndex >= 0 ? _rt.Store.Profiles[list.SelectedIndex] : null;
 
         var games = Ui.Input(string.Join("\n", P.Games), t => { P.Games = t.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(); }, 360, multiline: true);
         var name = Ui.Input(P.Name, t =>
         {
-            t = t.Trim(); if (t.Length == 0 || t == P.Name || _rt.Store.Profiles.Any(x => x.Name == t)) return;
-            var old = _rt.Store.PathFor(P.Name); P.Name = t; _rt.Store.Save(P); if (File.Exists(old)) File.Delete(old); _win.Rebuild();
+            t = t.Trim();
+            if (t.Length == 0 || t == P.Name) return;
+            if (_rt.Store.Profiles.Any(x => x.Name == t && x.Name != _win.EditingOf)) { _win.Notify($"\"{t}\" is already taken"); return; }
+            P.Name = t;
         }, 360);
         var notes = Ui.Input(P.Notes, t => P.Notes = t, 360, multiline: true); notes.FontFamily = new FontFamily("Segoe UI"); notes.MinHeight = 80;
 
@@ -112,21 +115,23 @@ public sealed partial class Pages
             Wrap(
                 Ui.Card(Ui.Stack(list,
                     Wrap(
-                        Ui.Btn("Use", () => { if (Sel() is { } p) { _rt.SelectProfile(p); } }, true),
-                        Ui.Btn("New", () => { var p = new Profile { Name = Unique("New profile") }; _rt.Store.Profiles.Add(p); _rt.Store.Save(p); _rt.SelectProfile(p); }),
-                        Ui.Btn("Duplicate", () => { if (Sel() is { } p) _rt.SelectProfile(_rt.Store.Duplicate(p, Unique(p.Name + " copy"))); }),
+                        Ui.Btn("Edit", () => { if (Sel() is { } p) _win.EditProfile(p); }),
+                        Ui.Btn("Make active", () => { if (Sel() is { } p && _win.ConfirmLeaveEdits()) { _rt.SelectProfile(p); _win.EditProfile(p); } }, true),
+                        Ui.Btn("New", () => { if (!_win.ConfirmLeaveEdits()) return; var p = new Profile { Name = Unique("New profile") }; _rt.Store.Profiles.Add(p); _rt.Store.Save(p); _win.EditProfile(p); }),
+                        Ui.Btn("Duplicate", () => { if (Sel() is { } p && _win.ConfirmLeaveEdits()) _win.EditProfile(_rt.Store.Duplicate(p, Unique(p.Name + " copy"))); }),
                         Ui.Btn("Delete", () =>
                         {
                             if (Sel() is not { } p || _rt.Store.Profiles.Count <= 1) return;
+                            if (p == _rt.Active) { _win.Notify("Make another profile active before deleting this one"); return; }
                             if (MessageBox.Show($"Delete \"{p.Name}\"?", "Hilt", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
-                            _rt.Store.Delete(p); _rt.SelectProfile(_rt.Store.Profiles[0]);
+                            _rt.Store.Delete(p); if (p.Name == _win.EditingOf) _win.BeginEdit(_rt.Active); _win.Rebuild();
                         }),
                         Ui.Btn("Import…", Import), Ui.Btn("Export…", Export),
                         Ui.Btn("Restore presets", () => { foreach (var p in Presets.All()) if (_rt.Store.Profiles.All(x => x.Name != p.Name)) { _rt.Store.Profiles.Add(p); _rt.Store.Save(p); } _win.Rebuild(); }),
                         Ui.Btn("Open folder", () => Process.Start("explorer.exe", _rt.Store.Folder)))), "All profiles"),
                 Ui.Card(Ui.Stack(
                     Ui.Labeled("Name", name),
-                    Ui.Enum("Virtual controller", () => P.Output, v => { P.Output = v; _rt.SwitchProfile(P, false); }, null,
+                    Ui.Enum("Virtual controller", () => P.Output, v => P.Output = v, null,
                         v => v switch { VirtualPadType.Xbox360 => "Xbox 360 (best for CoD/Steam)", VirtualPadType.DualShock4 => "DualShock 4 (PlayStation prompts)", _ => "None (keyboard/mouse only)" }),
                     Ui.Check("Nintendo layout (swap A/B, X/Y)", () => P.NintendoLayout, v => P.NintendoLayout = v),
                     Ui.Check("D-pad: no diagonals", () => P.DPadNoDiagonals, v => P.DPadNoDiagonals = v),
@@ -156,7 +161,8 @@ public sealed partial class Pages
         try
         {
             var p = ProfileStore.Deserialize(File.ReadAllText(dlg.FileName)) ?? throw new Exception("empty file");
-            p.Name = Unique(p.Name); _rt.Store.Profiles.Add(p); _rt.Store.Save(p); _rt.SelectProfile(p);
+            if (!_win.ConfirmLeaveEdits()) return;
+            p.Name = Unique(p.Name); _rt.Store.Profiles.Add(p); _rt.Store.Save(p); _win.EditProfile(p);
         }
         catch (Exception e) { MessageBox.Show("Couldn't import: " + e.Message); }
     }
@@ -322,6 +328,7 @@ public sealed partial class Pages
         return Scroll(Ui.Stack(Ui.H1("Sticks"),
             Ui.Note("The Saber Plus JS13 Pro TMR sticks barely drift, so you can run a much smaller deadzone than stock. Use the Tester page to measure yours and auto-calibrate. " +
                     "For CoD, set the in-game deadzone to 0 so Hilt's settings are the only ones applied."),
+            Ui.Card(AimAssistCard(), "Aim assist (Warzone / CoD)"),
             Wrap(StickCard("Left stick", P.LeftStick, true), StickCard("Right stick", P.RightStick, false), AimCard())));
     }
 
@@ -453,6 +460,8 @@ public sealed partial class Pages
             _rt.Engine.Gyro.EndCalibration();
             _rt.Active.Gyro.Bias = _rt.Engine.Gyro.Bias;
             _rt.Store.Save(_rt.Active);
+            var bias = _rt.Engine.Gyro.Bias;
+            _win.Dispatcher.InvokeAsync(() => { if (_win.EditingOf == _rt.Active.Name) _win.Editing.Gyro.Bias = bias; });
         });
         _win.Notify("Gyro calibrated");
     }
@@ -527,7 +536,7 @@ public sealed partial class Pages
         P.RightStick.InnerDeadzone = _rt.RightAnalyzer.SuggestedDeadzone();
         P.LeftTrigger.Deadzone = _rt.LtAnalyzer.SuggestedDeadzone; P.LeftTrigger.MaxAt = Math.Max(P.LeftTrigger.MaxAt > 0.9f ? _rt.LtAnalyzer.SuggestedMaxAt : P.LeftTrigger.MaxAt, 0.3f);
         P.RightTrigger.Deadzone = _rt.RtAnalyzer.SuggestedDeadzone; P.RightTrigger.MaxAt = Math.Max(P.RightTrigger.MaxAt > 0.9f ? _rt.RtAnalyzer.SuggestedMaxAt : P.RightTrigger.MaxAt, 0.3f);
-        Ui.Changed?.Invoke(); _win.Notify("Deadzones applied to " + P.Name);
+        Ui.Changed?.Invoke(); _win.Notify($"Suggested deadzones set on \"{P.Name}\" — press Apply to use them");
     }
 
     private void ApplyCalibration()
@@ -535,7 +544,7 @@ public sealed partial class Pages
         if (_rt.LeftAnalyzer.Coverage < 0.6f || _rt.RightAnalyzer.Coverage < 0.6f) { _win.Notify("Roll both sticks around the edge a few more times first."); return; }
         (var lc, var ls) = _rt.LeftAnalyzer.Calibration(); (var rc, var rs) = _rt.RightAnalyzer.Calibration();
         P.LeftStick.CenterOffset = lc; P.LeftStick.RangeScale = ls; P.RightStick.CenterOffset = rc; P.RightStick.RangeScale = rs;
-        Ui.Changed?.Invoke(); _win.Notify("Stick calibration applied to " + P.Name);
+        Ui.Changed?.Invoke(); _win.Notify($"Calibration set on \"{P.Name}\" — press Apply to use it");
     }
 
     public void TickTester(Snapshot s)
@@ -570,7 +579,7 @@ public sealed partial class Pages
                 var k = KeyNames.Parse(t);
                 if (k.HasValue) st.PaddleKeys[bb] = k.Value; else st.PaddleKeys.Remove(bb);
                 _rt.Hook.SetMap(st.PaddleKeys); st.Save();
-            }, 120);
+            }, 120, app: true);
             keyRows.Children.Add(Ui.Labeled(Buttons.Label(b), Ui.Row(box, Ui.Btn("Learn", () => { _learnBox = box; _learnBtn = bb; learnTarget.Text = $"Press {Buttons.Label(bb)} on the controller now…"; }))));
         }
         _learnText = learnTarget;
@@ -598,16 +607,16 @@ public sealed partial class Pages
                 Ui.Card(Ui.Stack(
                     Ui.Note("X-input has no back/extra buttons, so the Saber Plus can't send them to Windows as gamepad buttons. Fix: in the Leadjoy PC app, set " +
                             "the two back buttons and two top buttons to keyboard keys F13–F16 (keys no real keyboard has). Hilt catches those keys, hides them, and turns them into real buttons you can map here."),
-                    Ui.Check("Capture paddle keys", () => st.PaddleKeyCapture, v => { st.PaddleKeyCapture = v; if (v) _rt.Hook.Start(); else _rt.Hook.Dispose(); st.Save(); }),
+                    Ui.Check("Capture paddle keys", () => st.PaddleKeyCapture, v => { st.PaddleKeyCapture = v; if (v) _rt.Hook.Start(); else _rt.Hook.Dispose(); st.Save(); }, app: true),
                     keyRows, learnTarget), "Back & extra buttons"),
                 Ui.Card(RemoteCard(), "Phone remote"),
                 Ui.Card(Ui.Stack(
                     Ui.Btn("Run the setup wizard again", () => _win.Go("Welcome")),
-                    Ui.Check("Start with Windows", () => st.StartWithWindows, v => { st.StartWithWindows = v; Startup.Set(v); st.Save(); }),
-                    Ui.Check("Start minimised to tray", () => st.StartMinimized, v => { st.StartMinimized = v; st.Save(); }),
-                    Ui.Check("Show overlay when profile changes", () => st.ShowOverlayOnSwitch, v => { st.ShowOverlayOnSwitch = v; st.Save(); }),
-                    Ui.Check("Low battery warning", () => st.LowBatteryWarning, v => { st.LowBatteryWarning = v; st.Save(); }),
-                    Ui.Check("1 ms timer (steadier 1000 Hz, restart to apply)", () => st.HighPrecisionTimer, v => { st.HighPrecisionTimer = v; st.Save(); })), "App"),
+                    Ui.Check("Start with Windows", () => st.StartWithWindows, v => { st.StartWithWindows = v; Startup.Set(v); st.Save(); }, app: true),
+                    Ui.Check("Start minimised to tray", () => st.StartMinimized, v => { st.StartMinimized = v; st.Save(); }, app: true),
+                    Ui.Check("Show overlay when profile changes", () => st.ShowOverlayOnSwitch, v => { st.ShowOverlayOnSwitch = v; st.Save(); }, app: true),
+                    Ui.Check("Low battery warning", () => st.LowBatteryWarning, v => { st.LowBatteryWarning = v; st.Save(); }, app: true),
+                    Ui.Check("1 ms timer (steadier 1000 Hz, restart to apply)", () => st.HighPrecisionTimer, v => { st.HighPrecisionTimer = v; st.Save(); }, app: true)), "App"),
                 Ui.Card(Ui.Stack(
                     Ui.Note("• X-input — default, most compatible. No gyro to Windows.\n" +
                             "• Switch — hold the mode combo from the Leadjoy manual. Native 6-axis gyro reaches Hilt. Best for gyro aim.\n" +

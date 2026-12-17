@@ -50,7 +50,7 @@ public sealed partial class Pages
                 hideLog,
                 Ui.Note("Steam games: Properties → Controller → Disable Steam Input.")), "4 · No double input"),
             Ui.Card(Ui.Stack(
-                Ui.Labeled("Start with", Ui.Combo(profiles.Select(p => p.Name).ToList(), profiles.IndexOf(P), i => _rt.SelectProfile(profiles[i]), 300)),
+                Ui.Labeled("Start with", Ui.Combo(profiles.Select(p => p.Name).ToList(), profiles.IndexOf(_rt.Active), i => { if (_win.ConfirmLeaveEdits()) _rt.SelectProfile(profiles[i]); }, 300)),
                 Ui.Note("Game profiles (CoD, Delta Force, racing) switch on by themselves when the game is in front."),
                 Ui.Btn("Finish", () => { _rt.Settings.FirstRunDone = true; _rt.Settings.Save(); _win.Go("Dashboard"); }, true)), "5 · Profile")));
     }
@@ -74,23 +74,19 @@ public sealed partial class Pages
         var codeBox = Ui.Input("", _ => { }, 360, multiline: true); codeBox.MinHeight = 60;
         return Ui.Stack(
             Ui.Row(
-                Ui.Btn("Undo last change", () =>
-                {
-                    _win.SaveNow();
-                    var prev = _win.History.Undo();
-                    if (prev == null) { _win.Notify("Nothing to undo"); return; }
-                    _win.ApplyProfileVersion(prev, keepHistory: true); _win.Notify("Undone");
-                }),
+                Ui.Btn("Undo last Apply", () => { if (_win.Pending) { _win.Notify("Discard or apply your current changes first"); return; } _win.UndoApply(); }),
                 Ui.Btn("Revert to when opened", () =>
                 {
-                    var r = _win.History.Revert(); if (r == null) return;
-                    if (MessageBox.Show("Throw away every change since this profile was opened?", "Hilt", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
-                        _win.ApplyProfileVersion(r, keepHistory: false);
+                    if (MessageBox.Show("Go back to how this profile was when you opened it? This applies immediately.", "Hilt", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                        _win.RevertToOpened();
                 }),
                 Ui.Btn("What changed?", () =>
                 {
-                    var d = ProfileHistory.Diff(_win.History.Saved, ProfileStore.Serialize(P));
-                    diffText.Text = d.Count == 0 ? "No changes since opened." : string.Join("\n", d.Take(40)) + (d.Count > 40 ? $"\n…and {d.Count - 40} more" : "");
+                    var stored = _rt.Store.Profiles.FirstOrDefault(x => x.Name == _win.EditingOf);
+                    var pending = stored == null ? new List<string>() : ProfileHistory.Diff(ProfileStore.Serialize(stored), ProfileStore.Serialize(P));
+                    var applied = stored == null ? new List<string>() : ProfileHistory.Diff(_win.History.Saved, ProfileStore.Serialize(stored));
+                    string Block(string title, List<string> d) => $"{title}\n" + (d.Count == 0 ? "  (none)" : string.Join("\n", d.Take(30).Select(x => "  " + x)) + (d.Count > 30 ? $"\n  …and {d.Count - 30} more" : ""));
+                    diffText.Text = Block("Not applied yet:", pending) + "\n\n" + Block("Applied since opened:", applied);
                 })),
             diffText,
             Ui.H2("Share code"),
@@ -102,11 +98,12 @@ public sealed partial class Pages
                 {
                     try
                     {
+                        if (!_win.ConfirmLeaveEdits()) return;
                         var text = codeBox.Text.Trim().Length > 0 ? codeBox.Text : Clipboard.GetText();
                         var p = ShareCode.Decode(text);
                         var name = p.Name; int i = 2; while (_rt.Store.Profiles.Any(x => x.Name == name)) name = $"{p.Name} {i++}";
                         p.Name = name; p.Games.Clear();
-                        _rt.Store.Profiles.Add(p); _rt.Store.Save(p); _rt.SelectProfile(p);
+                        _rt.Store.Profiles.Add(p); _rt.Store.Save(p); _win.EditProfile(p);
                         _win.Notify($"Added profile \"{p.Name}\"");
                     }
                     catch (Exception e) { MessageBox.Show("That code didn't work: " + e.Message, "Hilt"); }
@@ -125,6 +122,43 @@ public sealed partial class Pages
             Ui.Slider("Speed while held", () => a.Scale, v => a.Scale = v, 0.2, 1, 0.01, "0.00"),
             Ui.Slider("Blend time (s)", () => a.Blend, v => a.Blend = v, 0, 0.4, 0.01, "0.00", "Eases in and out so the crosshair doesn't jump."),
             Ui.Check("Also slow gyro/mouse aim", () => a.AffectsGyro, v => a.AffectsGyro = v)), "Aim slowdown");
+    }
+
+    // ===================================================================== AIM ASSIST
+    private float _gameRightMin, _gameLeftMin;
+    private UIElement AimAssistCard()
+    {
+        var review = new StackPanel();
+        void Fill()
+        {
+            review.Children.Clear();
+            foreach (var c in AimAssist.Review(P))
+                review.Children.Add(new TextBlock { Text = (c.Ok ? "✔  " : "⚠  ") + c.Text, Foreground = c.Ok ? Ui.Dim : Ui.Warn, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2), MaxWidth = 900 });
+        }
+        Fill();
+        return Ui.Stack(
+            Ui.Note("In current CoD, rotational aim assist only reaches full strength while your right stick is giving tracking input. Hilt's job is to get every small " +
+                    "right-stick movement to the game cleanly, with no added delay or stacked curves. It doesn't add aim help of its own, and it won't run stick-jitter " +
+                    "scripts — Activision bans those."),
+            review,
+            Ui.Slider("In-game Right Stick Min", () => _gameRightMin * 100, v => _gameRightMin = v / 100f, 0, 30, 1, "0", "What your in-game deadzone is set to. 0 is best; Hilt handles drift.", app: true),
+            Ui.Slider("In-game Left Stick Min", () => _gameLeftMin * 100, v => _gameLeftMin = v / 100f, 0, 30, 1, "0", null, app: true),
+            Ui.Row(
+                Ui.Btn("Tune this profile for aim assist", () => { AimAssist.Tune(P, _gameRightMin, _gameLeftMin); Ui.Changed?.Invoke(); _win.Rebuild(); _win.Notify("Tuned for aim assist — press Apply"); }, true),
+                Ui.Btn("Re-check", Fill),
+                Ui.Btn("Use the Warzone profile for cod.exe", () =>
+                {
+                    if (_win.Pending) { _win.Notify("Apply or discard your changes first"); return; }
+                    var wz = _rt.Store.Profiles.FirstOrDefault(x => x.Name.StartsWith("Warzone"));
+                    if (wz == null) { wz = AimAssist.WarzonePreset(); _rt.Store.Profiles.Add(wz); }
+                    foreach (var other in _rt.Store.Profiles.Where(x => x != wz && x.Games.Any(g => g.Equals("cod.exe", StringComparison.OrdinalIgnoreCase))))
+                    { other.Games.RemoveAll(g => g.Equals("cod.exe", StringComparison.OrdinalIgnoreCase)); _rt.Store.Save(other); }
+                    if (!wz.Games.Contains("cod.exe")) wz.Games.Add("cod.exe");
+                    _rt.Store.Save(wz);
+                    _win.BeginEdit(_rt.Store.Profiles.First(x => x.Name == _win.EditingOf));
+                    _win.Rebuild(); _win.Notify("Warzone profile now switches on automatically for cod.exe");
+                })),
+            Ui.Note("Warzone and multiplayer both run as cod.exe, so only one profile can switch on automatically for it. Pick the other from the quick menu (hold Home)."));
     }
 
     // ===================================================================== TESTER EXTRAS
@@ -199,12 +233,12 @@ public sealed partial class Pages
         Fill();
         return Ui.Stack(
             Ui.Note("Switch profiles, toggle gyro/turbo/slowdown, adjust sensitivity and see battery from your phone's browser. Works on your home network only, and every action needs the PIN. Windows may ask to allow Hilt through the firewall — choose Private networks."),
-            Ui.Check("Enable phone remote", () => st.RemoteEnabled, v => { st.RemoteEnabled = v; st.Save(); _rt.StartRemote(); Fill(); }),
+            Ui.Check("Enable phone remote", () => st.RemoteEnabled, v => { st.RemoteEnabled = v; st.Save(); _rt.StartRemote(); Fill(); }, app: true),
             info,
             Ui.Row(
                 Ui.Btn("New PIN", () => { st.RemotePin = Random.Shared.Next(100000, 999999).ToString(); st.Save(); Fill(); }),
                 Ui.Btn("Copy address", () => { if (_rt.Remote != null) Clipboard.SetText(_rt.Remote.Url); })),
-            Ui.Slider("Port", () => st.RemotePort, v => st.RemotePort = (int)v, 1024, 65000, 1, "0"),
+            Ui.Slider("Port", () => st.RemotePort, v => st.RemotePort = (int)v, 1024, 65000, 1, "0", app: true),
             Ui.Btn("Apply port", () => { st.Save(); _rt.StartRemote(); Fill(); }));
     }
 

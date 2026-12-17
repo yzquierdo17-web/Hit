@@ -120,7 +120,7 @@ public static class DevicePresets
         Notes = "Gyro is added on top of the right stick (never replaces it), so CoD still sees a controller and keeps aim assist. " +
                 "Gyro is active while aiming (LT). Set in-game stick deadzone to 0; the anti-deadzone below handles the rest. Needs Switch or DS4 mode.",
         LeftStick = { InnerDeadzone = 0.03f },
-        RightStick = { InnerDeadzone = 0.03f, Curve = CurveKind.Dynamic },
+        RightStick = { InnerDeadzone = 0.03f, Curve = CurveKind.Linear },
         RightTrigger = { Instant = true, Threshold = 0.06f }, LeftTrigger = { MaxAt = 0.55f, Threshold = 0.1f },
         Gyro = { Output = GyroOutput.RightStick, Activation = GyroActivation.WhileHeld, ActivationButton = Btn.LTDigital, MixWithStick = true,
                  StickFullScaleDps = 200f, StickAntiDeadzone = 0.1f, Tightening = 2.5f, Space = GyroSpace.Player },

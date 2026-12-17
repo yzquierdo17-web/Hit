@@ -32,11 +32,17 @@ public sealed class ProfileStore
             try { if (Deserialize(File.ReadAllText(f)) is { } p) Profiles.Add(p); }
             catch { /* skip corrupt file, keep going */ }
         }
-        if (Profiles.Count == 0)
+        // Add built-in presets the user hasn't been offered yet (new ones arrive with updates).
+        var offeredFile = Path.Combine(Folder, ".presets");
+        var offered = File.Exists(offeredFile) ? File.ReadAllLines(offeredFile).ToHashSet() : new HashSet<string>(Profiles.Select(p => p.Name));
+        foreach (var preset in Presets.All())
         {
-            Profiles.AddRange(Presets.All());
-            foreach (var p in Profiles) Save(p);
+            if (offered.Contains(preset.Name)) continue;
+            offered.Add(preset.Name);
+            if (Profiles.Any(p => p.Name == preset.Name)) continue;
+            Profiles.Add(preset); Save(preset);
         }
+        try { File.WriteAllLines(offeredFile, offered); } catch { }
         Profiles.Sort((a, b) => a.Name == "Default" ? -1 : b.Name == "Default" ? 1 : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
     }
 

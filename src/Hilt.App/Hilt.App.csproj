@@ -9,7 +9,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Hilt</AssemblyName>
     <RootNamespace>Hilt.App</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Product>Hilt — Leadjoy Saber Plus companion</Product>
     <StartupObject>Hilt.App.Program</StartupObject>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

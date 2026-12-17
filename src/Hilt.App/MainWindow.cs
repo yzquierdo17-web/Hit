@@ -20,12 +20,11 @@ public sealed class MainWindow : Window
     private readonly DispatcherTimer _fast, _slow;
     private readonly Overlay _overlay = new();
     private Forms.NotifyIcon? _tray;
-    private bool _dirty, _exiting;
+    private bool _exiting;
     private string _page = "Dashboard";
     public readonly List<string> Notices = new();
     public readonly Hilt.Core.Profiles.ProfileHistory History = new();
-    private string _baseline = "";
-    private bool _menuShown, _keepHistoryOnce;
+    private bool _menuShown;
 
     private static readonly string[] PageNames = { "Welcome", "Dashboard", "Profiles", "Buttons", "Sticks", "Triggers", "Gyro", "Macros", "Tester", "Setup", "HID lab" };
 
@@ -51,13 +50,27 @@ public sealed class MainWindow : Window
 
         var root = new DockPanel();
         DockPanel.SetDock(left, Dock.Left);
-        root.Children.Add(left); root.Children.Add(_content);
+        root.Children.Add(left);
+        var bar = BuildApplyBar();
+        DockPanel.SetDock(bar, Dock.Bottom);
+        root.Children.Add(bar);
+        root.Children.Add(_content);
         Content = root;
 
-        Ui.Changed = () => _dirty = true;
+        Ui.Changed = OnEdited;
         _rt.Notice += n => Dispatcher.InvokeAsync(() => Notify(n));
-        _rt.ProfileChanged += () => Dispatcher.InvokeAsync(() => { if (_keepHistoryOnce) _keepHistoryOnce = false; else ResetHistory(); if (_page != "Tester" && _page != "HID lab" && _page != "Setup" && _page != "Welcome") Rebuild(); RefreshTray(); });
-        ResetHistory();
+        _rt.ProfileChanged += () => Dispatcher.InvokeAsync(() =>
+        {
+            // Follow the active profile only when nothing is waiting to be applied.
+            if (!Pending && EditingOf != _rt.Active.Name) { BeginEdit(_rt.Active); if (IsSettingsPage) Rebuild(); }
+            else if (_page == "Dashboard") Rebuild();
+            RefreshTray(); UpdateBar();
+        });
+        BeginEdit(_rt.Active);
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == System.Windows.Input.Key.S && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control) { Apply(); e.Handled = true; }
+        };
 
         _fast = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
         _fast.Tick += (_, _) => TickFast();
@@ -110,18 +123,14 @@ public sealed class MainWindow : Window
 
     private void TickSlow()
     {
-        if (_rt.Dirty) { _rt.Dirty = false; _dirty = true; }
-        if (_dirty)
+        if (_rt.Dirty)
         {
-            _dirty = false;
-            try
-            {
-                var now = Hilt.Core.Profiles.ProfileStore.Serialize(_rt.Active);
-                if (now != _baseline) { History.PushJson(_baseline); _baseline = now; }
-                _rt.Store.Save(_rt.Active); _rt.Settings.Save();
-            }
-            catch (Exception e) { Notify("Save failed: " + e.Message); }
+            // The quick menu or the phone remote changed the active profile.
+            _rt.Dirty = false;
+            try { _rt.Store.Save(_rt.Active); _rt.Settings.Save(); } catch (Exception e) { Notify("Save failed: " + e.Message); }
+            if (!Pending && EditingOf == _rt.Active.Name) { BeginEdit(_rt.Active); if (IsSettingsPage) Rebuild(); }
         }
+        if (_settingsDirty) { _settingsDirty = false; try { _rt.Settings.Save(); } catch { } }
         if (_page == "Dashboard") _pages.TickSlow();
         if (_tray != null)
         {
@@ -131,24 +140,118 @@ public sealed class MainWindow : Window
         }
     }
 
-    public void ResetHistory()
+    // ------------------------------------------------------------------ editing + Apply
+    /// <summary>The copy of a profile you're editing. Nothing reaches the controller until Apply.</summary>
+    public Hilt.Core.Model.Profile Editing { get; private set; } = new();
+    /// <summary>Name of the saved profile that Editing is a copy of.</summary>
+    public string EditingOf { get; private set; } = "";
+    public bool Pending { get; private set; }
+    private bool _settingsDirty;
+    private TextBlock? _barText; private Button? _applyBtn, _discardBtn;
+    private bool IsSettingsPage => _page is "Profiles" or "Buttons" or "Sticks" or "Triggers" or "Gyro" or "Macros" or "Dashboard";
+
+    private static Hilt.Core.Model.Profile Clone(Hilt.Core.Model.Profile p) =>
+        Hilt.Core.Profiles.ProfileStore.Deserialize(Hilt.Core.Profiles.ProfileStore.Serialize(p))!;
+
+    public void BeginEdit(Hilt.Core.Model.Profile stored)
     {
-        History.Clear(); History.MarkSaved(_rt.Active);
-        _baseline = Hilt.Core.Profiles.ProfileStore.Serialize(_rt.Active);
+        Editing = Clone(stored); EditingOf = stored.Name; Pending = false;
+        History.Clear(); History.MarkSaved(stored);
+        UpdateBar();
     }
 
-    /// <summary>Put an older version of the active profile back (undo / revert / paste).</summary>
-    public void ApplyProfileVersion(Hilt.Core.Model.Profile version, bool keepHistory)
+    /// <summary>Ask before throwing away unapplied edits. Returns false if the user wants to keep editing.</summary>
+    public bool ConfirmLeaveEdits()
     {
-        var old = _rt.Active;
-        version.Name = old.Name;
-        var nu = _rt.Store.Replace(old, version);
-        _baseline = Hilt.Core.Profiles.ProfileStore.Serialize(nu);
-        _keepHistoryOnce = keepHistory;
-        _rt.SwitchProfile(nu, false);
+        if (!Pending) return true;
+        var r = MessageBox.Show($"Apply your changes to \"{EditingOf}\" first?", "Hilt", MessageBoxButton.YesNoCancel);
+        if (r == MessageBoxResult.Cancel) return false;
+        if (r == MessageBoxResult.Yes) Apply(); else Pending = false;
+        return true;
     }
 
-    public void SaveNow() => _dirty = true;
+    public void EditProfile(Hilt.Core.Model.Profile stored)
+    {
+        if (!ConfirmLeaveEdits()) return;
+        BeginEdit(stored); Rebuild();
+    }
+
+    private void OnEdited()
+    {
+        Pending = true;
+        if (_rt.Settings.LiveApply) Apply(quiet: true); else UpdateBar();
+    }
+
+    public void MarkSettingsChanged() => _settingsDirty = true;
+
+    public void Apply(bool quiet = false)
+    {
+        if (!Pending) { if (!quiet) Notify("Nothing to apply"); return; }
+        var stored = _rt.Store.Profiles.FirstOrDefault(p => p.Name == EditingOf);
+        var nu = Clone(Editing);
+        if (nu.Name != EditingOf && _rt.Store.Profiles.Any(p => p.Name == nu.Name)) { Notify($"A profile called \"{nu.Name}\" already exists"); return; }
+        if (stored != null) History.PushJson(Hilt.Core.Profiles.ProfileStore.Serialize(stored));
+        bool wasActive = stored != null && stored == _rt.Active;
+        try { nu = stored != null ? _rt.Store.Replace(stored, nu) : AddNew(nu); }
+        catch (Exception e) { Notify("Couldn't save: " + e.Message); return; }
+        EditingOf = nu.Name; Pending = false;
+        if (wasActive) _rt.SwitchProfile(nu, false);
+        RefreshTray(); UpdateBar();
+        if (!quiet) Notify(wasActive ? $"Applied to \"{nu.Name}\" — live on the controller now" : $"Saved \"{nu.Name}\" (not the active profile)");
+    }
+
+    private Hilt.Core.Model.Profile AddNew(Hilt.Core.Model.Profile p) { _rt.Store.Profiles.Add(p); _rt.Store.Save(p); return p; }
+
+    public void Discard()
+    {
+        var stored = _rt.Store.Profiles.FirstOrDefault(p => p.Name == EditingOf) ?? _rt.Active;
+        BeginEdit(stored); Rebuild(); Notify("Changes discarded");
+    }
+
+    /// <summary>Undo the last Apply (restores the previous saved version).</summary>
+    public void UndoApply()
+    {
+        var prev = History.Undo();
+        if (prev == null) { Notify("Nothing to undo"); return; }
+        var keep = History;
+        Editing = prev; Editing.Name = EditingOf; Pending = true;
+        Apply(quiet: true);
+        // Apply pushed the version we just replaced; drop it so repeated undo walks backwards.
+        keep.Undo();
+        Rebuild(); Notify("Undone");
+    }
+
+    public void RevertToOpened()
+    {
+        var r = History.Revert(); if (r == null) return;
+        Editing = r; Editing.Name = EditingOf; Pending = true; Apply(quiet: true); Rebuild(); Notify("Reverted");
+    }
+
+    private Border BuildApplyBar()
+    {
+        _barText = new TextBlock { Foreground = Ui.Text, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
+        _applyBtn = Ui.Btn("Apply", () => Apply(), primary: true);
+        _discardBtn = Ui.Btn("Discard", Discard);
+        var live = Ui.Check("Apply instantly", () => _rt.Settings.LiveApply, v => { _rt.Settings.LiveApply = v; _settingsDirty = true; if (v) Apply(quiet: true); }, app: true);
+        live.VerticalAlignment = VerticalAlignment.Center;
+        var dock = new DockPanel { LastChildFill = true };
+        var right = new StackPanel { Orientation = Orientation.Horizontal };
+        right.Children.Add(live); right.Children.Add(_discardBtn); right.Children.Add(_applyBtn);
+        DockPanel.SetDock(right, Dock.Right);
+        dock.Children.Add(right); dock.Children.Add(_barText);
+        return new Border { Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(16, 6, 12, 6), Child = dock };
+    }
+
+    private void UpdateBar()
+    {
+        if (_barText == null || _applyBtn == null || _discardBtn == null) return;
+        bool active = EditingOf == _rt.Active.Name;
+        _barText.Text = Pending
+            ? $"● Unapplied changes to \"{EditingOf}\"  ·  Ctrl+S or Apply to send them to the controller"
+            : $"Editing \"{EditingOf}\"{(active ? " (active)" : $"  ·  active: {_rt.Active.Name}")}  ·  all changes applied";
+        _barText.Foreground = Pending ? Ui.Warn : Ui.Dim;
+        _applyBtn.IsEnabled = Pending; _discardBtn.IsEnabled = Pending;
+    }
 
     public void Go(string page) { int i = Array.IndexOf(PageNames, page); if (i >= 0) _nav.SelectedIndex = i; }
 
@@ -193,6 +296,7 @@ public sealed class MainWindow : Window
     public void ExitApp()
     {
         _exiting = true;
+        if (Pending && MessageBox.Show($"Apply your changes to \"{EditingOf}\" before closing?", "Hilt", MessageBoxButton.YesNo) == MessageBoxResult.Yes) Apply(quiet: true);
         try { _rt.Store.Save(_rt.Active); _rt.Settings.Save(); } catch { }
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
         _overlay.Close();

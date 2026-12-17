@@ -10,7 +10,7 @@ public static class Presets
         VK_VOLUME_MUTE = 0xAD, VK_VOLUME_DOWN = 0xAE, VK_VOLUME_UP = 0xAF, VK_MEDIA_PLAY_PAUSE = 0xB3,
         VK_G = 0x47, VK_F12 = 0x7B;
 
-    public static IEnumerable<Profile> All() => new[] { Default(), CallOfDuty(), DevicePresets.CodGyroAimAssist(), DeltaForce(), GyroAim(), Racing(), Desktop(), DevicePresets.GameSirG7SE(), DevicePresets.DualSense() };
+    public static IEnumerable<Profile> All() => new[] { Default(), CallOfDuty(), AimAssist.WarzonePreset(), DevicePresets.CodGyroAimAssist(), DeltaForce(), GyroAim(), Racing(), Desktop(), DevicePresets.GameSirG7SE(), DevicePresets.DualSense() };
 
     public static Profile Default() => new()
     {
@@ -29,10 +29,10 @@ public static class Presets
         {
             Name = "Call of Duty (BO6 / MW4 / Warzone)",
             Games = { "cod.exe", "BlackOps6.exe", "cod24-cod.exe", "ModernWarfare*.exe" },
-            Notes = "Set in-game stick deadzone min to 0 — Hilt handles deadzone. Back L = Jump, Back R = Crouch/Slide, " +
+            Notes = "Set in-game stick deadzone min to 0 and response curve to Dynamic — Hilt stays Linear so curves don't stack. Back L = Jump, Back R = Crouch/Slide, " +
                     "Top L = Tactical sprint (L3), Top R = Melee (R3). Hair-trigger fire, fast ADS. Hold Back R for 0.4s = Ping (D-pad up). Slide-cancel macro included (assign it to any button).",
             LeftStick = { InnerDeadzone = 0.03f, Shape = DeadzoneShape.ScaledRadial, Curve = CurveKind.Linear, SnapbackGuard = true },
-            RightStick = { InnerDeadzone = 0.03f, Shape = DeadzoneShape.ScaledRadial, Curve = CurveKind.Dynamic, AntiShake = 1.2f },
+            RightStick = { InnerDeadzone = 0.03f, Shape = DeadzoneShape.ScaledRadial, Curve = CurveKind.Linear },
             RightTrigger = { Instant = true, Threshold = 0.06f },
             LeftTrigger = { Deadzone = 0.02f, MaxAt = 0.55f, Threshold = 0.1f },
             Gyro = { Output = GyroOutput.Off, Activation = GyroActivation.WhileHeld, ActivationButton = Btn.LTDigital, StickFullScaleDps = 220f },

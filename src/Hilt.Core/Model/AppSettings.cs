@@ -33,6 +33,8 @@ public sealed class AppSettings
     public int TickHz { get; set; } = 1000;
     public bool OutputEnabled { get; set; } = true;
     public bool FirstRunDone { get; set; }
+    /// <summary>Off = edits wait for the Apply button. On = every edit goes to the controller immediately.</summary>
+    public bool LiveApply { get; set; }
     /// <summary>Phone remote: a small web page on your home network (PIN protected).</summary>
     public bool RemoteEnabled { get; set; }
     public int RemotePort { get; set; } = 47800;

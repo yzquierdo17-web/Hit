@@ -46,6 +46,10 @@ If the Leadjoy app can't assign keys to the back buttons in your firmware versio
 2. **Steam:** right-click the game → Properties → Controller → **Disable Steam Input**. Otherwise Steam remaps Hilt's virtual pad a second time.
 3. **Battle.net CoD / Warzone:** nothing extra is needed. The game sees one Xbox 360 controller.
 
+## Apply button
+
+Edits wait in the bar at the bottom of the window until you press **Apply** (or Ctrl+S); nothing reaches the controller before that. **Discard** throws the edits away. Tick **Apply instantly** if you'd rather have every change go live as you make it.
+
 ## 5. Recommended in-game settings for CoD (BO6 / MW4 / Warzone)
 
 - Set the stick deadzone minimum to **0** for both sticks, and the trigger deadzones to **0**. Hilt handles all deadzones.
@@ -56,6 +60,13 @@ If the Leadjoy app can't assign keys to the back buttons in your firmware versio
   - Top R = Melee (R3)
   - Instant fire on RT and fast ADS on LT
 - Use **Tester** to measure your sticks, then click **Apply suggested deadzones**.
+
+### Warzone
+
+1. Load the **Warzone (Saber Plus)** profile. Its Notes list the matching in-game settings.
+2. On the Sticks page, under **Aim assist**, click **Use the Warzone profile for cod.exe**.
+3. In game, set: sensitivity 1.60/1.60, ADS 1.00, ADS Focus 0.90, response curve **Dynamic**, ADS transition **Instant**, target aim assist and ADS aim assist **On**, motion sensor **Off**, deadzones left min 0 / max 80, right min 0 / max 99, triggers 0, vibration and trigger effect off.
+4. Keep Hilt's right-stick curve **Linear**. The game's Dynamic curve is the only one that should apply, and the aim-assist check warns you if two curves stack.
 
 ## 6. Gyro aim quick recipe
 
