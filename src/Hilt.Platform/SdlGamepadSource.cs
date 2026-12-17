@@ -18,29 +18,14 @@ public sealed unsafe class SdlGamepadSource : IDisposable
     private List<DeviceInfo> _devices = new();
     public IReadOnlyList<DeviceInfo> Devices => _devices;
     public DeviceInfo? Current { get; private set; }
-    public bool IsOpen => _pad != IntPtr.Zero;
     public string LastError { get; private set; } = "";
-    /// <summary>XInput slot of Hilt's own virtual pad, so we never read ourselves back.</summary>
-    public int IgnorePlayerIndex { get; set; } = -1;
+    /// <summary>XInput slot (0–3) of Hilt's own virtual Xbox pad, so we never read ourselves back. -1 = none.</summary>
+    public int VirtualSlot { get; set; } = -1;
+    /// <summary>False while Hilt is still working out which XInput slot its virtual pad landed in.</summary>
+    public bool VirtualKnown { get; set; } = true;
     public string? PreferredPath { get; set; }
     public event Action? DevicesChanged;
-
-    // Guard against reading Hilt's own virtual pad back (feedback loop): any gamepad that shows up
-    // right after we create the virtual pad is ours, even if SDL can't tell us its XInput slot.
-    private HashSet<uint> _before = new();
-    private long _virtualWindowUntil;
-    public void MarkVirtualPadCreated()
-    {
-        _before = CurrentIds();
-        _virtualWindowUntil = Environment.TickCount64 + 2500;
-    }
-    private HashSet<uint> CurrentIds()
-    {
-        var set = new HashSet<uint>();
-        uint* ids = SDL_GetGamepads(out int n);
-        if (ids != null) { for (int i = 0; i < n; i++) set.Add(ids[i]); SDL_free((IntPtr)ids); }
-        return set;
-    }
+    private long _rumbleStopTicks;
 
     public bool Init()
     {
@@ -63,6 +48,7 @@ public sealed unsafe class SdlGamepadSource : IDisposable
     public void Scan()
     {
         var list = new List<DeviceInfo>();
+        // 1) Controllers in Switch / DS4 / DualSense / D-input mode come through SDL (gyro, rumble, light).
         uint* ids = SDL_GetGamepads(out int n);
         if (ids != null)
         {
@@ -70,28 +56,32 @@ public sealed unsafe class SdlGamepadSource : IDisposable
             {
                 uint id = ids[i];
                 ushort vid = SDL_GetGamepadVendorForID(id), pid = SDL_GetGamepadProductForID(id);
-                bool looksVirtual = (vid == 0x045E && pid == 0x028E) || (vid == 0x054C && pid == 0x05C4);
-                // While the virtual pad is still being set up, skip new devices that look like it (temporarily, not forever).
-                if (IgnorePlayerIndex < 0 && looksVirtual && Environment.TickCount64 < _virtualWindowUntil && !_before.Contains(id)) continue;
-                if (IgnorePlayerIndex >= 0 && SDL_GetGamepadPlayerIndexForID(id) == IgnorePlayerIndex) continue;
                 var name = Str(SDL_GetGamepadNameForID(id)) ?? "Gamepad";
+                if (DeviceInfo.Classify(vid, pid, name) == SaberMode.XInput) continue; // X-input pads are read directly below
                 var path = Str(SDL_GetGamepadPathForID(id)) ?? $"sdl:{id}";
-                list.Add(new DeviceInfo((int)id, name, SDL_GetGamepadVendorForID(id), SDL_GetGamepadProductForID(id), path, false, true, false, false));
+                list.Add(new DeviceInfo((int)id, name, vid, pid, path, false, true, false, false));
             }
             SDL_free((IntPtr)ids);
         }
-        bool changed = list.Count != _devices.Count || list.Zip(_devices).Any(z => z.First.Index != z.Second.Index);
+        // 2) X-input mode controllers: read straight from Windows, skipping Hilt's own virtual pad.
+        if (VirtualKnown)
+            for (int slot = 0; slot < 4; slot++)
+                if (slot != VirtualSlot && XInputDirect.Get(slot, out _))
+                    list.Add(new DeviceInfo(-100 - slot, $"X-input controller (slot {slot + 1})", 0x045E, 0x028E, $"xinput:{slot}", false, true, false, false));
+
+        bool changed = list.Count != _devices.Count || list.Zip(_devices).Any(z => z.First.Path != z.Second.Path);
         _devices = list;
         if (changed) DevicesChanged?.Invoke();
 
         if (_pad != IntPtr.Zero && !SDL_GamepadConnected(_pad)) Close();
-        // If what we opened turns out to be Hilt's own virtual pad, let go of it.
-        if (_pad != IntPtr.Zero && IgnorePlayerIndex >= 0 && SDL_GetGamepadPlayerIndexForID(_openId) == IgnorePlayerIndex) Close();
-        if (_xslot >= 0 && _xslot == IgnorePlayerIndex) _xslot = -1;
-        if (_pad == IntPtr.Zero && _devices.Count > 0)
+        if (_xslot >= 0 && (_xslot == VirtualSlot || !VirtualKnown || !XInputDirect.Get(_xslot, out _))) Close();
+
+        if (!IsOpen && _devices.Count > 0)
         {
             var pick = _devices.FirstOrDefault(d => PreferredPath != null && d.Path == PreferredPath)
                        ?? _devices.FirstOrDefault(d => d.LooksLikeSaber)
+                       ?? _devices.FirstOrDefault(d => d.Mode is SaberMode.Switch or SaberMode.DS4 or SaberMode.DualSense)
+                       ?? _devices.FirstOrDefault(d => d.Path.StartsWith("xinput:"))
                        ?? _devices[0];
             Open(pick);
         }
@@ -100,6 +90,12 @@ public sealed unsafe class SdlGamepadSource : IDisposable
     public bool Open(DeviceInfo d)
     {
         Close();
+        if (d.Path.StartsWith("xinput:") && int.TryParse(d.Path[7..], out int slot))
+        {
+            if (slot == VirtualSlot || !XInputDirect.Get(slot, out _)) return false;
+            _xslot = slot; Current = d;
+            return true;
+        }
         _pad = SDL_OpenGamepad((uint)d.Index);
         if (_pad == IntPtr.Zero) { LastError = Error; return false; }
         _openId = (uint)d.Index;
@@ -107,19 +103,15 @@ public sealed unsafe class SdlGamepadSource : IDisposable
         _accel = SDL_GamepadHasSensor(_pad, SensorType.Accel) && SDL_SetGamepadSensorEnabled(_pad, SensorType.Accel, true);
         bool paddles = SDL_GamepadHasButton(_pad, Button.LeftPaddle1) || SDL_GamepadHasButton(_pad, Button.RightPaddle1);
         Current = d with { HasGyro = _gyro, HasPaddles = paddles, HasLed = d.Mode == SaberMode.DS4 };
-        // X-input mode: read the slot straight from Windows (works while the game is focused).
-        _xslot = -1;
-        if (d.Mode == SaberMode.XInput)
-        {
-            int slot = SDL_GetGamepadPlayerIndexForID((uint)d.Index);
-            if (slot is >= 0 and <= 3 && slot != IgnorePlayerIndex) _xslot = slot;
-        }
         return true;
     }
+
+    public bool IsOpen => _pad != IntPtr.Zero || _xslot >= 0;
 
     public void Close()
     {
         if (_pad != IntPtr.Zero) SDL_CloseGamepad(_pad);
+        if (_xslot >= 0) XInputDirect.Rumble(_xslot, 0, 0);
         _pad = IntPtr.Zero; Current = null; _gyro = _accel = false; _xslot = -1;
     }
 
@@ -128,6 +120,14 @@ public sealed unsafe class SdlGamepadSource : IDisposable
     {
         SDL_UpdateGamepads();
         if (now - _lastScan > 1.0) { _lastScan = now; Scan(); }
+        if (_xslot >= 0)
+        {
+            if (_rumbleStopTicks != 0 && Environment.TickCount64 > _rumbleStopTicks) { _rumbleStopTicks = 0; XInputDirect.Rumble(_xslot, 0, 0); }
+            if (!XInputDirect.Get(_xslot, out var xs)) { Close(); return false; }
+            XInputDirect.Fill(xs, ref s);
+            s.HasMotion = false; s.Time = now;
+            return true;
+        }
         if (_pad == IntPtr.Zero) return false;
 
         Btn b = Btn.None;
@@ -140,13 +140,6 @@ public sealed unsafe class SdlGamepadSource : IDisposable
         B(Button.LeftPaddle1, Btn.P1); B(Button.RightPaddle1, Btn.P2); B(Button.LeftPaddle2, Btn.P3); B(Button.RightPaddle2, Btn.P4);
         B(Button.Misc1, Btn.C); B(Button.Touchpad, Btn.Touch); B(Button.Misc2, Btn.Misc);
         s.Buttons = b;
-
-        if (_xslot >= 0 && _xslot != IgnorePlayerIndex && XInputDirect.Get(_xslot, out var xs))
-        {
-            XInputDirect.Fill(xs, ref s);
-            s.HasMotion = false; s.Time = now;
-            return true;
-        }
 
         const float S = 1f / 32767f;
         s.LeftStick = new Vec2(Math.Clamp(SDL_GetGamepadAxis(_pad, Axis.LeftX) * S, -1, 1), -Math.Clamp(SDL_GetGamepadAxis(_pad, Axis.LeftY) * S, -1, 1));
@@ -176,6 +169,12 @@ public sealed unsafe class SdlGamepadSource : IDisposable
 
     public void Rumble(float low, float high, uint ms = 100)
     {
+        if (_xslot >= 0)
+        {
+            XInputDirect.Rumble(_xslot, low, high);
+            _rumbleStopTicks = Environment.TickCount64 + ms;
+            return;
+        }
         if (_pad == IntPtr.Zero) return;
         SDL_RumbleGamepad(_pad, (ushort)(Math.Clamp(low, 0, 1) * 65535), (ushort)(Math.Clamp(high, 0, 1) * 65535), ms);
     }
@@ -184,6 +183,7 @@ public sealed unsafe class SdlGamepadSource : IDisposable
 
     public BatteryInfo Battery()
     {
+        if (_xslot >= 0) return XInputDirect.Battery(_xslot);
         if (_pad == IntPtr.Zero) return new BatteryInfo(-1, "Disconnected", "-");
         var st = SDL_GetGamepadPowerInfo(_pad, out int pct);
         var conn = SDL_GetGamepadConnectionState(_pad) switch

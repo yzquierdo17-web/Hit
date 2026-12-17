@@ -144,7 +144,7 @@ public sealed class HiltRuntime : IDisposable
     public void SetOutputEnabled(bool on) => Post(() =>
     {
         Settings.OutputEnabled = on;
-        if (!on) { Engine.ReleaseAll(_sink); _pad?.Dispose(); _pad = null; Source.IgnorePlayerIndex = -1; }
+        if (!on) { Engine.ReleaseAll(_sink); _pad?.Dispose(); _pad = null; Source.VirtualSlot = -1; Source.VirtualKnown = true; }
         else EnsurePad();
     });
 
@@ -160,7 +160,8 @@ public sealed class HiltRuntime : IDisposable
         sb.AppendLine($"Hilt {typeof(HiltRuntime).Assembly.GetName().Version}  ·  {DateTime.Now:s}  ·  Windows {Environment.OSVersion.Version}");
         sb.AppendLine($"Profile: {s.Profile}  ·  output type {Engine.Profile.Output}  ·  send to games: {Settings.OutputEnabled}  ·  auto-switch: {Settings.AutoSwitchProfiles}");
         sb.AppendLine($"Virtual pad: {(s.OutputOn ? "ON" : "OFF")}  ·  {(_pad != null ? $"{_pad.Type}, XInput slot {(_pad.UserIndex >= 0 ? (_pad.UserIndex + 1).ToString() : "unknown")}" : "none")}  ·  status: {s.Status}");
-        sb.AppendLine($"Controller: {(d == null ? "none" : $"{d.Name} [{d.Vendor:X4}:{d.Product:X4}] mode {d.Mode}, gyro {d.HasGyro}")}  ·  read via {Source.Backend}");
+        sb.AppendLine($"Controller: {(d == null ? "none" : $"{d.Name} [{d.Vendor:X4}:{d.Product:X4}] mode {d.Mode}, gyro {d.HasGyro}")}  ·  read via {Source.Backend}  ·  virtual slot {(Source.VirtualKnown ? (Source.VirtualSlot >= 0 ? (Source.VirtualSlot + 1).ToString() : "none") : "probing")}");
+        if (_lastError.Length > 0) sb.AppendLine($"Last engine error: {_lastError}");
         sb.AppendLine($"Input: {s.InputHz:0}/s  ·  engine {s.LoopHz:0} Hz  ·  battery {b.Percent}% {b.State} {b.Connection}");
         sb.AppendLine($"Raw now: buttons {s.Raw.Buttons}  L {s.Raw.LeftStick}  R {s.Raw.RightStick}  LT {s.Raw.LeftTrigger:0.00} RT {s.Raw.RightTrigger:0.00}");
         sb.AppendLine($"Sent now: buttons {s.Output.Buttons}  L {s.Output.LeftStick}  R {s.Output.RightStick}  LT {s.Output.LeftTrigger:0.00} RT {s.Output.RightTrigger:0.00}");
@@ -172,20 +173,51 @@ public sealed class HiltRuntime : IDisposable
         return sb.ToString();
     }
 
+    private long _probeUntil;
+    private string _lastError = "";
+    private static readonly OutputPad Probe = new() { LeftTrigger = 90 / 255f, RightTrigger = 60 / 255f };
+
+    /// <summary>
+    /// Sends a short, unusual trigger pattern through the virtual pad and looks for it in the four XInput slots.
+    /// Whichever slot shows it is Hilt's own pad; every other slot is a real controller.
+    /// </summary>
+    private void ProbeVirtualSlot()
+    {
+        if (_pad == null || _pad.Type != VirtualPadType.Xbox360) { Source.VirtualKnown = true; return; }
+        if (_pad.UserIndex >= 0) { Found(_pad.UserIndex, "reported by ViGEm"); return; }
+        _pad.Update(Probe);
+        for (int slot = 0; slot < 4; slot++)
+            if (XInputDirect.Get(slot, out var st) && st.Pad.LeftTrigger == 90 && st.Pad.RightTrigger == 60 && st.Pad.Buttons == 0) { Found(slot, "found by test signal"); return; }
+        if (Environment.TickCount64 > _probeUntil)
+        {
+            Source.VirtualKnown = true; Source.VirtualSlot = -1;
+            _status = "Couldn't tell which X-input slot is Hilt's virtual pad — pick your controller on the Dashboard.";
+            Notice?.Invoke(_status);
+        }
+
+        void Found(int slot, string how)
+        {
+            Source.VirtualSlot = slot; Source.VirtualKnown = true;
+            _pad.Update(default);
+            _status = $"Virtual Xbox pad is X-input slot {slot + 1} ({how})";
+        }
+    }
+
     private void EnsurePad()
     {
         var want = Settings.OutputEnabled ? Engine.Profile.Output : VirtualPadType.None;
         if (_pad?.Type == want) return;
         _pad?.Dispose(); _pad = null;
-        if (want == VirtualPadType.None) { Source.IgnorePlayerIndex = -1; return; }
+        if (want == VirtualPadType.None) { Source.VirtualSlot = -1; Source.VirtualKnown = true; return; }
         try
         {
-            Source.MarkVirtualPadCreated();
             _pad = _padFactory(want);
             if (_pad != null)
             {
                 _pad.Rumble += (l, h) => { _rumbleLow = l; _rumbleHigh = h; _rumbleDirty = true; };
-                Source.IgnorePlayerIndex = _pad.UserIndex;
+                // A virtual Xbox pad takes an XInput slot; find out which before reading X-input controllers.
+                if (want == VirtualPadType.Xbox360) { Source.VirtualKnown = false; Source.VirtualSlot = -1; _probeUntil = Environment.TickCount64 + 4000; }
+                else { Source.VirtualKnown = true; Source.VirtualSlot = -1; }
                 _status = $"Virtual {want} pad connected" + (_pad.UserIndex >= 0 ? $" (player {_pad.UserIndex + 1})" : "");
             }
         }
@@ -211,10 +243,13 @@ public sealed class HiltRuntime : IDisposable
 
         while (_run)
         {
+          try
+          {
             double now = sw.Elapsed.TotalSeconds;
             while (_jobs.TryDequeue(out var job)) { try { job(); } catch (Exception e) { Notice?.Invoke("Error: " + e.Message); } }
 
             long t0 = Stopwatch.GetTimestamp();
+            if (!Source.VirtualKnown && !Source.IsOpen) ProbeVirtualSlot();
             bool ok = Source.Poll(ref raw, now);
             Btn sdlPads = raw.Buttons & PaddleMask;
             if (ok != hadDevice)
@@ -238,6 +273,7 @@ public sealed class HiltRuntime : IDisposable
                 }
                 Recording?.Add(raw);
                 Engine.Update(raw, now, _sink);
+                if (!Source.VirtualKnown) ProbeVirtualSlot();
                 Latency.Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
             }
 
@@ -260,7 +296,6 @@ public sealed class HiltRuntime : IDisposable
             if (now - lastFg > 0.5)
             {
                 lastFg = now;
-                if (_pad != null && Source.IgnorePlayerIndex < 0 && _pad.UserIndex >= 0) Source.IgnorePlayerIndex = _pad.UserIndex;
                 fg = Foreground.ProcessName();
                 _lastFg = fg;
                 if (_manualFg != null && fg != _manualFg && fg != null && !fg.Equals("Hilt.exe", StringComparison.OrdinalIgnoreCase)) _manualFg = null;
@@ -283,6 +318,18 @@ public sealed class HiltRuntime : IDisposable
                     Engine.MenuOpen ? Menu.Render() : null, sdlPads, keyPads, Latency.Average, Latency.P99);
                 lock (_snapLock) _snap = s;
             }
+          }
+          catch (Exception e)
+          {
+            // Never let one bad frame kill the engine — report it once and keep going.
+            var key = e.GetType().Name + e.Message;
+            if (key != _lastError)
+            {
+                _lastError = key; _status = "Engine error: " + e.Message;
+                Notice?.Invoke(_status);
+                try { File.AppendAllText(Path.Combine(Path.GetDirectoryName(AppSettings.FilePath)!, "crash.log"), $"{DateTime.Now:s} engine: {e}\n\n"); } catch { }
+            }
+          }
             Thread.Sleep(Settings.TickHz >= 1000 ? 1 : Math.Max(1, 1000 / Math.Max(60, Settings.TickHz)));
         }
         Engine.ReleaseAll(_sink);

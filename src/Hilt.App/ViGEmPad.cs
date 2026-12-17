@@ -16,13 +16,17 @@ public sealed class ViGEmPad : IVirtualPad
     private readonly IXbox360Controller? _x;
     private readonly IDualShock4Controller? _ds;
     public VirtualPadType Type { get; }
-    private int _userIndex = -1;
+    private int _userIndex = -1; private long _nextTry;
     /// <summary>Windows assigns the XInput slot shortly after connecting, so keep asking until it's known.</summary>
     public int UserIndex
     {
         get
         {
-            if (_userIndex < 0 && _x != null) { try { _userIndex = _x.UserIndex; } catch { } }
+            if (_userIndex < 0 && _x != null && Environment.TickCount64 >= _nextTry)
+            {
+                _nextTry = Environment.TickCount64 + 250;
+                try { _userIndex = _x.UserIndex; } catch { }
+            }
             return _userIndex;
         }
     }

@@ -20,6 +20,33 @@ public static class XInputDirect
 
     private static bool _noEx, _no14;
 
+    [StructLayout(LayoutKind.Sequential)] private struct Vibration { public ushort Left, Right; }
+    [DllImport("xinput1_4.dll", EntryPoint = "XInputSetState")] private static extern int SetState14(int user, ref Vibration v);
+    [StructLayout(LayoutKind.Sequential)] private struct BatteryInformation { public byte Type, Level; }
+    [DllImport("xinput1_4.dll", EntryPoint = "XInputGetBatteryInformation")] private static extern int GetBattery14(int user, byte devType, out BatteryInformation b);
+
+    public static void Rumble(int slot, float low, float high)
+    {
+        var v = new Vibration { Left = (ushort)(Math.Clamp(low, 0, 1) * 65535), Right = (ushort)(Math.Clamp(high, 0, 1) * 65535) };
+        try { SetState14(slot, ref v); } catch { }
+    }
+
+    public static BatteryInfo Battery(int slot)
+    {
+        try
+        {
+            if (GetBattery14(slot, 0, out var b) == 0)
+            {
+                string conn = b.Type switch { 1 => "Wired", 0 => "Disconnected", _ => "Wireless (2.4G/BT)" };
+                if (b.Type == 1) return new BatteryInfo(-1, "Wired", conn);
+                int pct = b.Level switch { 0 => 5, 1 => 30, 2 => 65, 3 => 100, _ => -1 };
+                return new BatteryInfo(pct, "OnBattery", conn);
+            }
+        }
+        catch { }
+        return new BatteryInfo(-1, "Unknown", "X-input");
+    }
+
     /// <summary>Returns true and the state if a controller is connected in that slot (0–3).</summary>
     public static bool Get(int slot, out State s)
     {
