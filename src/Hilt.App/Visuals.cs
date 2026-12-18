@@ -24,7 +24,7 @@ public sealed class ControllerView : FrameworkElement
     {
         var s = Snap;
         double w = ActualWidth;
-        dc.DrawRoundedRectangle(Ui.Panel, new Pen(Ui.Saber, 1), new Rect(0, 0, w, Height), 16, 16);
+        dc.DrawRoundedRectangle(Ui.Panel, new Pen(Ui.Line, 1), new Rect(0, 0, w, Height), 8, 8);
         if (s == null) return;
         Push(_trailL, s.Output.LeftStick); Push(_trailR, s.Output.RightStick);
         StickPlot(dc, new Point(90, 150), 62, s.Raw.LeftStick, s.Output.LeftStick, "L", _trailL);
@@ -75,7 +75,7 @@ public sealed class ControllerView : FrameworkElement
 
     private static void StickPlot(DrawingContext dc, Point c, double r, Vec2 raw, Vec2 output, string label, Queue<Vec2> trail)
     {
-        dc.DrawEllipse(StickBg, new Pen(Ui.Saber, 1.5), c, r, r);
+        dc.DrawEllipse(StickBg, new Pen(Ui.Line, 1.5), c, r, r);
         int i = 0, n = trail.Count;
         foreach (var t in trail)
         {

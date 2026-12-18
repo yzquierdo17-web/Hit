@@ -44,16 +44,15 @@ public sealed partial class Pages
             new TextBlock { Text = $"Score for \"{P.Name}\"", Foreground = Ui.Dim, FontSize = 12, Margin = new Thickness(0, 6, 0, 0) });
         var hero = new Border
         {
-            CornerRadius = new CornerRadius(18), Padding = new Thickness(26, 22, 26, 22), Margin = new Thickness(0, 0, 14, 16),
-            Background = HeroBrush(), BorderBrush = Ui.Saber, BorderThickness = new Thickness(1),
-            Effect = new DropShadowEffect { Color = Color.FromRgb(0x9B, 0x5C, 0xFF), BlurRadius = 30, ShadowDepth = 0, Opacity = 0.25 },
+            CornerRadius = new CornerRadius(8), Padding = new Thickness(26, 22, 26, 22), Margin = new Thickness(0, 0, 0, 16),
+            Background = HeroBrush(), BorderBrush = Ui.Line, BorderThickness = new Thickness(1),
             Child = new DockPanel { Children = { Dock(_ring, System.Windows.Controls.Dock.Left), heroText } },
         };
 
         // Live tracking signal
         _trackLight = new TrackingLight { Label = "TRACKING", Color = Color.FromRgb(0x35, 0xD0, 0xBA) };
         _aimLight = new TrackingLight { Label = _rt.Settings.AimOnBumpers ? "AIMING (LB)" : "AIMING (LT)", Color = Color.FromRgb(0x9B, 0x5C, 0xFF) };
-        _trackPct = new TextBlock { FontSize = 36, FontWeight = FontWeights.Bold, Foreground = Ui.Saber, Text = "—" };
+        _trackPct = new TextBlock { FontSize = 34, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, Text = "—" };
         _trackSmall = Ui.Note("");
         var live = Ui.Card(Ui.Stack(
             Ui.Row(_aimLight, _trackLight),
@@ -110,9 +109,8 @@ public sealed partial class Pages
     private static Brush HeroBrush()
     {
         var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
-        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x24, 0x1A, 0x45), 0));
-        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x17, 0x18, 0x24), 0.6));
-        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x10, 0x2A, 0x30), 1));
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x1D, 0x1A, 0x33), 0));
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x16, 0x17, 0x1F), 0.7));
         g.Freeze(); return g;
     }
 
@@ -168,24 +166,21 @@ public sealed class ScoreRing : FrameworkElement
         var c = new Point(w / 2, h / 2);
         dc.DrawEllipse(null, new Pen(Ui.Panel2, 12), c, r, r);
         double frac = Math.Clamp(Value / 100.0, 0, 1);
-        if (frac > 0)
+        var pen = new Pen(Ui.Saber, 12) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        if (frac >= 0.999) dc.DrawEllipse(null, pen, c, r, r);
+        else if (frac > 0)
         {
             double a0 = -Math.PI / 2, a1 = a0 + frac * 2 * Math.PI;
             var g = new StreamGeometry();
             using (var ctx = g.Open())
             {
                 ctx.BeginFigure(new Point(c.X + r * Math.Cos(a0), c.Y + r * Math.Sin(a0)), false, false);
-                if (frac >= 0.999)
-                {
-                    ctx.ArcTo(new Point(c.X - r, c.Y), new Size(r, r), 0, false, SweepDirection.Clockwise, true, false);
-                    ctx.ArcTo(new Point(c.X + r * Math.Cos(a0), c.Y + r * Math.Sin(a0) + 0.01), new Size(r, r), 0, false, SweepDirection.Clockwise, true, false);
-                }
-                else ctx.ArcTo(new Point(c.X + r * Math.Cos(a1), c.Y + r * Math.Sin(a1)), new Size(r, r), 0, frac > 0.5, SweepDirection.Clockwise, true, false);
+                ctx.ArcTo(new Point(c.X + r * Math.Cos(a1), c.Y + r * Math.Sin(a1)), new Size(r, r), 0, frac > 0.5, SweepDirection.Clockwise, true, false);
             }
             g.Freeze();
-            dc.DrawGeometry(null, new Pen(Ui.Saber, 12) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, g);
+            dc.DrawGeometry(null, pen, g);
         }
-        var big = new FormattedText(Value.ToString(), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), 40, Ui.Text, 1.25);
+        var big = new FormattedText(Value.ToString(), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 40, Ui.Text, 1.25);
         dc.DrawText(big, new Point(c.X - big.Width / 2, c.Y - big.Height / 2 - 8));
         var small = new FormattedText("AIM ASSIST", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 11, Ui.Dim, 1.25);
         dc.DrawText(small, new Point(c.X - small.Width / 2, c.Y + 18));

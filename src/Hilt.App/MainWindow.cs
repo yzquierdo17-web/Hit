@@ -26,14 +26,21 @@ public sealed class MainWindow : Window
     public readonly Hilt.Core.Profiles.ProfileHistory History = new();
     private bool _menuShown;
 
-    private static readonly string[] PageNames = { "Welcome", "Dashboard", "Aim", "Trainer", "Reports", "Profiles", "Buttons", "Sticks", "Triggers", "Gyro", "Macros", "Tester", "Audio", "Setup", "HID lab" };
+    private static readonly (string Section, string[] Pages)[] NavGroups =
+    {
+        ("Overview", new[] { "Dashboard", "Welcome" }),
+        ("Aim", new[] { "Aim", "Trainer", "Reports" }),
+        ("Controller", new[] { "Profiles", "Buttons", "Sticks", "Triggers", "Gyro", "Macros" }),
+        ("Tools", new[] { "Tester", "Audio", "Setup", "HID lab" }),
+    };
+    private static readonly string[] PageNames = NavGroups.SelectMany(g => g.Pages).ToArray();
 
     // Segoe MDL2 Assets / Fluent icon glyphs for the sidebar
     private static readonly Dictionary<string, string> Icons = new()
     {
         ["Welcome"] = "\uE8BC", ["Dashboard"] = "\uE7FC", ["Aim"] = "\uE1D3", ["Profiles"] = "\uE77B", ["Buttons"] = "\uE765",
         ["Sticks"] = "\uE7C9", ["Triggers"] = "\uE945", ["Gyro"] = "\uE7AD", ["Macros"] = "\uE8E9", ["Tester"] = "\uE9D9",
-        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5", ["Trainer"] = "\uE7FC", ["Reports"] = "\uE9D2", ["Audio"] = "\uE7F5",
+        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5", ["Trainer"] = "\uE916", ["Reports"] = "\uE9D2", ["Audio"] = "\uE7F5",
     };
 
     private readonly bool _selfTest;
@@ -50,34 +57,65 @@ public sealed class MainWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Theme.DarkTitleBar(this);
 
-        _nav = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(10, 8, 10, 12), FontSize = 14 };
+        _nav = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(10, 4, 10, 8), FontSize = 13.5 };
+        ScrollViewer.SetVerticalScrollBarVisibility(_nav, ScrollBarVisibility.Hidden);
+        ScrollViewer.SetHorizontalScrollBarVisibility(_nav, ScrollBarVisibility.Disabled);
         var navStyle = Theme.Get("NavItem");
-        foreach (var n in PageNames)
+        foreach (var (section, pages) in NavGroups)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(new TextBlock { Text = Icons.GetValueOrDefault(n, "\uE8A5"), FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 16, Width = 28, VerticalAlignment = VerticalAlignment.Center });
-            row.Children.Add(new TextBlock { Text = n, VerticalAlignment = VerticalAlignment.Center });
-            var item = new ListBoxItem { Content = row };
-            if (navStyle != null) item.Style = navStyle; else item.Padding = new Thickness(12, 8, 12, 8);
-            _nav.Items.Add(item);
+            _nav.Items.Add(new ListBoxItem
+            {
+                Content = new TextBlock { Text = section.ToUpperInvariant(), FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = Ui.Faint },
+                IsEnabled = false, Focusable = false, IsHitTestVisible = false, Padding = new Thickness(12, 12, 0, 4), Background = Brushes.Transparent,
+                Template = HeaderTemplate(),
+            });
+            foreach (var n in pages)
+            {
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                row.Children.Add(new TextBlock { Text = Icons.GetValueOrDefault(n, "\uE8A5"), FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 15, Width = 28, VerticalAlignment = VerticalAlignment.Center });
+                row.Children.Add(new TextBlock { Text = n, VerticalAlignment = VerticalAlignment.Center });
+                var item = new ListBoxItem { Content = row, Tag = n };
+                if (navStyle != null) item.Style = navStyle; else item.Padding = new Thickness(12, 7, 12, 7);
+                _nav.Items.Add(item);
+            }
         }
-        _nav.SelectionChanged += (_, _) => { if (_nav.SelectedIndex >= 0) { _page = PageNames[_nav.SelectedIndex]; Rebuild(); } };
+        _nav.SelectionChanged += (_, _) => { if (_nav.SelectedItem is ListBoxItem { Tag: string n }) { _page = n; Rebuild(); } };
 
-        var brand = new TextBlock
+        // Brand: a small logo mark + wordmark, no glow.
+        var mark = new Border
         {
-            Text = "HILT", FontSize = 34, FontWeight = FontWeights.Black, Foreground = Ui.Saber, Margin = new Thickness(22, 20, 0, 0),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0x9B, 0x5C, 0xFF), BlurRadius = 22, ShadowDepth = 0, Opacity = 0.75 },
+            Width = 30, Height = 30, CornerRadius = new CornerRadius(7), Background = Ui.Saber, VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock { Text = "H", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
         };
-        var sub = new TextBlock { Text = "SABER PLUS  ·  CONTROL CENTER", FontSize = 10, FontWeight = FontWeights.SemiBold, Foreground = Ui.Dim, Margin = new Thickness(24, 0, 0, 14) };
-        var blade = new Border { Height = 2, Margin = new Thickness(22, 0, 22, 10), Background = Ui.Saber, CornerRadius = new CornerRadius(1),
-            Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0x9B, 0x5C, 0xFF), BlurRadius = 10, ShadowDepth = 0, Opacity = 0.9 } };
-        var left = new DockPanel { Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x13, 0x14, 0x1E)), Width = 232 };
-        var head = new StackPanel(); head.Children.Add(brand); head.Children.Add(sub); head.Children.Add(blade);
-        DockPanel.SetDock(head, Dock.Top); left.Children.Add(head); left.Children.Add(_nav);
+        var words = new StackPanel { Margin = new Thickness(11, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(new TextBlock { Text = "Hilt", FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text });
+        words.Children.Add(new TextBlock { Text = "Saber Plus control center", FontSize = 11, Foreground = Ui.Faint });
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 20, 16, 10) };
+        head.Children.Add(mark); head.Children.Add(words);
+
+        // Footer: live connection status, always visible.
+        _statusDot = new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = Ui.Faint, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center };
+        _statusMain = new TextBlock { Text = "Starting…", Foreground = Ui.Text, FontSize = 12.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        _statusSub = new TextBlock { Text = "", Foreground = Ui.Faint, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis };
+        var statusText = new StackPanel(); statusText.Children.Add(_statusMain); statusText.Children.Add(_statusSub);
+        var statusRow = new DockPanel(); DockPanel.SetDock(_statusDot, Dock.Left); statusRow.Children.Add(_statusDot); statusRow.Children.Add(statusText);
+        var foot = new Border
+        {
+            Margin = new Thickness(12, 4, 12, 12), Padding = new Thickness(12, 9, 12, 10), CornerRadius = new CornerRadius(6),
+            Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Child = statusRow,
+            ToolTip = "Controller and virtual pad status. Open the Dashboard for the full health check.",
+        };
+        foot.MouseLeftButtonUp += (_, _) => Go("Dashboard");
+
+        var left = new DockPanel { Background = Ui.Hex("#0C0D11"), Width = 236 };
+        DockPanel.SetDock(head, Dock.Top); left.Children.Add(head);
+        DockPanel.SetDock(foot, Dock.Bottom); left.Children.Add(foot);
+        left.Children.Add(_nav);
+        var leftWrap = new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = left };
 
         var root = new DockPanel();
-        DockPanel.SetDock(left, Dock.Left);
-        root.Children.Add(left);
+        DockPanel.SetDock(leftWrap, Dock.Left);
+        root.Children.Add(leftWrap);
         var bar = BuildApplyBar();
         DockPanel.SetDock(bar, Dock.Bottom);
         root.Children.Add(bar);
@@ -108,12 +146,13 @@ public sealed class MainWindow : Window
 
         _fast = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
         _fast.Tick += (_, _) => TickFast();
-        _slow = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _slow = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _slow.Tick += (_, _) => TickSlow();
         _fast.Start(); _slow.Start();
 
         if (!selfTest) SetupTray();
-        _nav.SelectedIndex = rt.Settings.FirstRunDone ? 1 : 0;
+        Go(rt.Settings.FirstRunDone ? "Dashboard" : "Welcome");
+        UpdateStatusFooter();
         Closing += (_, e) => { if (!_exiting) { e.Cancel = true; Hide(); _tray?.ShowBalloonTip(1500, "Hilt", "Still running in the tray.", Forms.ToolTipIcon.None); } };
     }
 
@@ -170,6 +209,7 @@ public sealed class MainWindow : Window
 
     private void TickSlow()
     {
+        try { UpdateStatusFooter(); } catch { }
         if (_rt.Dirty)
         {
             // The quick menu or the phone remote changed the active profile.
@@ -292,7 +332,7 @@ public sealed class MainWindow : Window
         right.Children.Add(live); right.Children.Add(_discardBtn); right.Children.Add(_applyBtn);
         DockPanel.SetDock(right, Dock.Right);
         dock.Children.Add(right); dock.Children.Add(_barText);
-        return new Border { Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(16, 6, 12, 6), Child = dock };
+        return new Border { Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(32, 8, 20, 8), Child = dock };
     }
 
     private void UpdateBar()
@@ -306,12 +346,12 @@ public sealed class MainWindow : Window
         _applyBtn.IsEnabled = Pending; _discardBtn.IsEnabled = Pending;
     }
 
-    /// <summary>Deep background with a faint violet glow in the corner.</summary>
+    /// <summary>Near-black background with a barely-there lift at the top.</summary>
     private static Brush MakeBackdrop()
     {
-        var g = new RadialGradientBrush { Center = new Point(0.9, 0.0), GradientOrigin = new Point(0.9, 0.0), RadiusX = 0.9, RadiusY = 0.9 };
-        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x24, 0x18, 0x3E), 0));
-        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x0E, 0x0F, 0x15), 1));
+        var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x13, 0x13, 0x1B), 0));
+        g.GradientStops.Add(new GradientStop(Color.FromRgb(0x0F, 0x10, 0x15), 0.35));
         g.Freeze(); return g;
     }
 
@@ -398,7 +438,31 @@ public sealed class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    public void Go(string page) { int i = Array.IndexOf(PageNames, page); if (i >= 0) _nav.SelectedIndex = i; }
+    public void Go(string page)
+    {
+        foreach (ListBoxItem it in _nav.Items) if (it.Tag as string == page) { _nav.SelectedItem = it; it.BringIntoView(); return; }
+    }
+
+    private System.Windows.Shapes.Ellipse _statusDot = null!; private TextBlock _statusMain = null!, _statusSub = null!;
+
+    /// <summary>Sidebar footer: one glance tells you whether games are getting input.</summary>
+    private void UpdateStatusFooter()
+    {
+        var s = _rt.Snapshot;
+        (Brush dot, string main) = !s.Connected ? (Ui.Bad, "No controller")
+            : !s.OutputOn ? (Ui.Warn, "Virtual pad off")
+            : (Ui.Good, "Sending to games");
+        _statusDot.Fill = dot; _statusMain.Text = main;
+        _statusSub.Text = s.Connected ? $"{_rt.Active.Name}  ·  {s.LoopHz:0} Hz" : "Plug in the cable or dongle";
+    }
+
+    private static ControlTemplate HeaderTemplate()
+    {
+        var t = new ControlTemplate(typeof(ListBoxItem));
+        var f = new FrameworkElementFactory(typeof(ContentPresenter));
+        f.SetValue(ContentPresenter.MarginProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        t.VisualTree = f; return t;
+    }
 
     public void Notify(string msg)
     {

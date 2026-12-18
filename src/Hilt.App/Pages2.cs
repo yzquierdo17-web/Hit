@@ -175,7 +175,7 @@ public sealed partial class Pages
     private UIElement ReportRateCard()
     {
         var result = Ui.Label("Spin the RIGHT stick in fast circles for the whole test, then read the result.");
-        var big = new TextBlock { FontSize = 40, FontWeight = FontWeights.Bold, Foreground = Ui.Saber, Text = "— Hz" };
+        var big = new TextBlock { FontSize = 38, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, Text = "— Hz" };
         var bar = new ProgressBar { Maximum = 1, Value = 0, Margin = new Thickness(0, 6, 0, 6) };
         var start = Ui.Btn("Start 5-second test", () => { }, primary: true);
         start.Click += async (_, _) =>

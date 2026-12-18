@@ -45,8 +45,8 @@ public static class Theme
             {
                 var h = new WindowInteropHelper(w).Handle;
                 int on = 1; DwmSetWindowAttribute(h, 20, ref on, 4);             // immersive dark mode
-                int caption = 0x00181210; DwmSetWindowAttribute(h, 35, ref caption, 4); // caption colour (BGR) = #101218
-                int border = 0x00FF5C9B; DwmSetWindowAttribute(h, 34, ref border, 4);  // border colour = accent violet
+                int caption = 0x0015100F; DwmSetWindowAttribute(h, 35, ref caption, 4); // caption colour (BGR) = #0F1015
+                int border = 0x00382C2A; DwmSetWindowAttribute(h, 34, ref border, 4);  // border colour = #2A2C38
                 int corner = 2; DwmSetWindowAttribute(h, 33, ref corner, 4);           // rounded corners
             }
             catch { }
@@ -56,24 +56,23 @@ public static class Theme
     private const string Xaml = """
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <SolidColorBrush x:Key="BgBrush" Color="#0E0F15"/>
-  <SolidColorBrush x:Key="PanelBrush" Color="#171824"/>
-  <SolidColorBrush x:Key="Panel2Brush" Color="#20212F"/>
-  <SolidColorBrush x:Key="Panel3Brush" Color="#2A2B3D"/>
-  <SolidColorBrush x:Key="LineBrush" Color="#2E2F45"/>
+  <SolidColorBrush x:Key="BgBrush" Color="#0F1015"/>
+  <SolidColorBrush x:Key="PanelBrush" Color="#16171F"/>
+  <SolidColorBrush x:Key="Panel2Brush" Color="#1E2029"/>
+  <SolidColorBrush x:Key="Panel3Brush" Color="#282A35"/>
+  <SolidColorBrush x:Key="LineBrush" Color="#2A2C38"/>
   <SolidColorBrush x:Key="TextBrush" Color="#ECECF5"/>
-  <SolidColorBrush x:Key="DimBrush" Color="#8E90AA"/>
-  <SolidColorBrush x:Key="AccentBrush" Color="#9B5CFF"/>
-  <LinearGradientBrush x:Key="SaberBrush" StartPoint="0,0" EndPoint="1,1">
-    <GradientStop Color="#9B5CFF" Offset="0"/>
-    <GradientStop Color="#5B8CFF" Offset="0.55"/>
-    <GradientStop Color="#35D0BA" Offset="1"/>
+  <SolidColorBrush x:Key="DimBrush" Color="#9497A8"/>
+  <SolidColorBrush x:Key="AccentBrush" Color="#8B5CF6"/>
+  <LinearGradientBrush x:Key="SaberBrush" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#8B5CF6" Offset="0"/>
+    <GradientStop Color="#6D62F4" Offset="1"/>
   </LinearGradientBrush>
 
   <Style TargetType="ToolTip">
-    <Setter Property="Background" Value="#20212F"/>
+    <Setter Property="Background" Value="#1E2029"/>
     <Setter Property="Foreground" Value="#ECECF5"/>
-    <Setter Property="BorderBrush" Value="#3A3B55"/>
+    <Setter Property="BorderBrush" Value="#363846"/>
     <Setter Property="Padding" Value="10,6"/>
     <Setter Property="MaxWidth" Value="380"/>
     <Setter Property="ContentTemplate">
@@ -86,24 +85,24 @@ public static class Theme
   <!-- Buttons -->
   <Style TargetType="Button">
     <Setter Property="Foreground" Value="#ECECF5"/>
-    <Setter Property="Background" Value="#20212F"/>
-    <Setter Property="BorderBrush" Value="#34354D"/>
+    <Setter Property="Background" Value="#1E2029"/>
+    <Setter Property="BorderBrush" Value="#30323F"/>
     <Setter Property="Padding" Value="14,7"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="FontSize" Value="13"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="{TemplateBinding Padding}">
+          <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="b" Property="Background" Value="#2A2B3D"/>
-              <Setter TargetName="b" Property="BorderBrush" Value="#9B5CFF"/>
+              <Setter TargetName="b" Property="Background" Value="#262833"/>
+              <Setter TargetName="b" Property="BorderBrush" Value="#454857"/>
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
-              <Setter TargetName="b" Property="Background" Value="#33254F"/>
+              <Setter TargetName="b" Property="Background" Value="#2C2648"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="b" Property="Opacity" Value="0.4"/>
@@ -120,16 +119,16 @@ public static class Theme
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border x:Name="b" CornerRadius="10" Padding="{TemplateBinding Padding}" Background="{StaticResource SaberBrush}">
+          <Border x:Name="b" CornerRadius="6" Padding="{TemplateBinding Padding}" Background="{StaticResource SaberBrush}">
             <Border.Effect>
-              <DropShadowEffect Color="#9B5CFF" BlurRadius="14" ShadowDepth="0" Opacity="0.45"/>
+              <DropShadowEffect Color="#000000" BlurRadius="6" ShadowDepth="1" Opacity="0.35"/>
             </Border.Effect>
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="b" Property="Effect">
-                <Setter.Value><DropShadowEffect Color="#9B5CFF" BlurRadius="24" ShadowDepth="0" Opacity="0.8"/></Setter.Value>
+                <Setter.Value><DropShadowEffect Color="#8B5CF6" BlurRadius="12" ShadowDepth="0" Opacity="0.45"/></Setter.Value>
               </Setter>
             </Trigger>
             <Trigger Property="IsPressed" Value="True">
@@ -154,8 +153,8 @@ public static class Theme
         <ControlTemplate TargetType="CheckBox">
           <StackPanel Orientation="Horizontal" Background="Transparent">
             <Grid Width="40" Height="22" VerticalAlignment="Center">
-              <Border x:Name="track" CornerRadius="11" Background="#2A2B3D" BorderBrush="#3A3B55" BorderThickness="1"/>
-              <Ellipse x:Name="thumb" Width="16" Height="16" Fill="#8E90AA" HorizontalAlignment="Left" Margin="3,0,0,0">
+              <Border x:Name="track" CornerRadius="11" Background="#282A35" BorderBrush="#363846" BorderThickness="1"/>
+              <Ellipse x:Name="thumb" Width="16" Height="16" Fill="#9497A8" HorizontalAlignment="Left" Margin="3,0,0,0">
                 <Ellipse.RenderTransform><TranslateTransform X="0"/></Ellipse.RenderTransform>
               </Ellipse>
             </Grid>
@@ -164,12 +163,12 @@ public static class Theme
           <ControlTemplate.Triggers>
             <Trigger Property="IsChecked" Value="True">
               <Setter TargetName="track" Property="Background" Value="{StaticResource SaberBrush}"/>
-              <Setter TargetName="track" Property="BorderBrush" Value="#9B5CFF"/>
+              <Setter TargetName="track" Property="BorderBrush" Value="#8B5CF6"/>
               <Setter TargetName="thumb" Property="Fill" Value="White"/>
               <Setter TargetName="thumb" Property="Margin" Value="21,0,0,0"/>
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="track" Property="BorderBrush" Value="#9B5CFF"/>
+              <Setter TargetName="track" Property="BorderBrush" Value="#8B5CF6"/>
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter Property="Opacity" Value="0.4"/>
@@ -196,7 +195,7 @@ public static class Theme
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="RepeatButton">
-          <Border Height="5" CornerRadius="3" Background="#2A2B3D"/>
+          <Border Height="5" CornerRadius="3" Background="#282A35"/>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
@@ -205,8 +204,8 @@ public static class Theme
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Thumb">
-          <Ellipse x:Name="e" Width="16" Height="16" Fill="White" Stroke="#9B5CFF" StrokeThickness="3">
-            <Ellipse.Effect><DropShadowEffect Color="#9B5CFF" BlurRadius="10" ShadowDepth="0" Opacity="0.6"/></Ellipse.Effect>
+          <Ellipse x:Name="e" Width="16" Height="16" Fill="White" Stroke="#8B5CF6" StrokeThickness="3">
+            <Ellipse.Effect><DropShadowEffect Color="#000000" BlurRadius="4" ShadowDepth="1" Opacity="0.4"/></Ellipse.Effect>
           </Ellipse>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="e" Property="StrokeThickness" Value="4"/></Trigger>
@@ -235,20 +234,20 @@ public static class Theme
   <!-- Text boxes -->
   <Style TargetType="TextBox">
     <Setter Property="Foreground" Value="#ECECF5"/>
-    <Setter Property="Background" Value="#20212F"/>
-    <Setter Property="BorderBrush" Value="#34354D"/>
+    <Setter Property="Background" Value="#1E2029"/>
+    <Setter Property="BorderBrush" Value="#30323F"/>
     <Setter Property="CaretBrush" Value="#ECECF5"/>
-    <Setter Property="SelectionBrush" Value="#9B5CFF"/>
+    <Setter Property="SelectionBrush" Value="#8B5CF6"/>
     <Setter Property="Padding" Value="8,5"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="TextBox">
-          <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="8">
+          <Border x:Name="b" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6">
             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#9B5CFF"/></Trigger>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#5A5B80"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#8B5CF6"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#4A4D5E"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -261,13 +260,13 @@ public static class Theme
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ToggleButton">
-          <Border x:Name="b" Background="#20212F" BorderBrush="#34354D" BorderThickness="1" CornerRadius="8">
-            <Path x:Name="arrow" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Data="M0,0 L5,5 L10,0" Stroke="#8E90AA" StrokeThickness="2"/>
+          <Border x:Name="b" Background="#1E2029" BorderBrush="#30323F" BorderThickness="1" CornerRadius="6">
+            <Path x:Name="arrow" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Data="M0,0 L5,5 L10,0" Stroke="#9497A8" StrokeThickness="2"/>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#9B5CFF"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#8B5CF6"/></Trigger>
             <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="b" Property="BorderBrush" Value="#9B5CFF"/>
+              <Setter TargetName="b" Property="BorderBrush" Value="#8B5CF6"/>
               <Setter TargetName="arrow" Property="Stroke" Value="#ECECF5"/>
             </Trigger>
           </ControlTemplate.Triggers>
@@ -287,7 +286,7 @@ public static class Theme
             <ContentPresenter IsHitTestVisible="False" Margin="10,0,30,0" VerticalAlignment="Center"
                               Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
             <Popup IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-              <Border Background="#1B1C29" BorderBrush="#3A3B55" BorderThickness="1" CornerRadius="10" Margin="0,4,0,0" Padding="4"
+              <Border Background="#1A1B24" BorderBrush="#363846" BorderThickness="1" CornerRadius="10" Margin="0,4,0,0" Padding="4"
                       MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="360">
                 <ScrollViewer><ItemsPresenter/></ScrollViewer>
               </Border>
@@ -304,8 +303,8 @@ public static class Theme
         <ControlTemplate TargetType="ComboBoxItem">
           <Border x:Name="b" CornerRadius="6" Padding="10,6" Background="Transparent"><ContentPresenter/></Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="#2A2B3D"/></Trigger>
-            <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="#33254F"/></Trigger>
+            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="#282A35"/></Trigger>
+            <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="#2C2648"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -314,8 +313,8 @@ public static class Theme
 
   <!-- Lists -->
   <Style TargetType="ListBox">
-    <Setter Property="Background" Value="#14151F"/>
-    <Setter Property="BorderBrush" Value="#2E2F45"/>
+    <Setter Property="Background" Value="#14151C"/>
+    <Setter Property="BorderBrush" Value="#2A2C38"/>
     <Setter Property="Foreground" Value="#ECECF5"/>
     <Setter Property="Padding" Value="4"/>
   </Style>
@@ -328,8 +327,8 @@ public static class Theme
             <ContentPresenter/>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#20212F"/></Trigger>
-            <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="#2B2245"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#1E2029"/></Trigger>
+            <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="#2C2648"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -338,21 +337,19 @@ public static class Theme
 
   <!-- Sidebar navigation item: glowing saber bar on the selected page -->
   <Style x:Key="NavItem" TargetType="ListBoxItem">
-    <Setter Property="Foreground" Value="#B4B6CC"/>
+    <Setter Property="Foreground" Value="#A9ACBC"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
-          <Grid Margin="0,2">
-            <Border x:Name="b" CornerRadius="10" Background="Transparent" Padding="14,10"><ContentPresenter/></Border>
-            <Border x:Name="bar" Width="4" CornerRadius="2" HorizontalAlignment="Left" Margin="0,8" Background="{StaticResource SaberBrush}" Opacity="0">
-              <Border.Effect><DropShadowEffect Color="#9B5CFF" BlurRadius="12" ShadowDepth="0" Opacity="0.9"/></Border.Effect>
-            </Border>
+          <Grid Margin="0,1">
+            <Border x:Name="b" CornerRadius="6" Background="Transparent" Padding="12,7"><ContentPresenter/></Border>
+            <Border x:Name="bar" Width="3" CornerRadius="2" HorizontalAlignment="Left" Margin="0,9" Background="#8B5CF6" Opacity="0"/>
           </Grid>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#1D1E2C"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#1B1C25"/></Trigger>
             <Trigger Property="IsSelected" Value="True">
-              <Setter TargetName="b" Property="Background" Value="#241E3A"/>
+              <Setter TargetName="b" Property="Background" Value="#232330"/>
               <Setter TargetName="bar" Property="Opacity" Value="1"/>
               <Setter Property="Foreground" Value="White"/>
             </Trigger>
@@ -369,7 +366,7 @@ public static class Theme
       <Setter.Value>
         <ControlTemplate TargetType="ProgressBar">
           <Grid>
-            <Border x:Name="PART_Track" CornerRadius="4" Background="#2A2B3D"/>
+            <Border x:Name="PART_Track" CornerRadius="4" Background="#282A35"/>
             <Border x:Name="PART_Indicator" CornerRadius="4" HorizontalAlignment="Left" Background="{StaticResource SaberBrush}"/>
           </Grid>
         </ControlTemplate>
@@ -381,8 +378,8 @@ public static class Theme
   <Style x:Key="ScrollThumb" TargetType="Thumb">
     <Setter Property="Template">
       <Setter.Value>
-        <ControlTemplate TargetType="Thumb"><Border x:Name="t" CornerRadius="4" Background="#3A3B55"/>
-          <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="t" Property="Background" Value="#9B5CFF"/></Trigger></ControlTemplate.Triggers>
+        <ControlTemplate TargetType="Thumb"><Border x:Name="t" CornerRadius="4" Background="#363846"/>
+          <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="t" Property="Background" Value="#8B5CF6"/></Trigger></ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>

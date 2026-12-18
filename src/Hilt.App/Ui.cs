@@ -13,27 +13,17 @@ namespace Hilt.App;
 /// <summary>Tiny code-only UI kit with a dark, purple-accented theme (matches the Saber Plus paracord).</summary>
 public static class Ui
 {
-    public static readonly Brush Bg = Hex("#0E0F15"), Panel = Hex("#171824"), Panel2 = Hex("#20212F"), Line = Hex("#2E2F45"),
-        Text = Hex("#ECECF5"), Dim = Hex("#8E90AA"), Accent = Hex("#9B5CFF"), Accent2 = Hex("#35D0BA"), Warn = Hex("#FFB347"), Bad = Hex("#FF5C7A"),
-        Good = Hex("#3DDC97");
+    public static readonly Brush Bg = Hex("#0F1015"), Panel = Hex("#16171F"), Panel2 = Hex("#1E2029"), Line = Hex("#2A2C38"),
+        Text = Hex("#ECEDF3"), Dim = Hex("#9497A8"), Faint = Hex("#6B6E80"), Accent = Hex("#8B5CF6"), Accent2 = Hex("#2DD4BF"), Warn = Hex("#F5B544"), Bad = Hex("#F2607A"),
+        Good = Hex("#34D399");
 
-    /// <summary>Violet → blue → cyan, the "saber" gradient used for highlights.</summary>
+    /// <summary>The accent gradient (violet → indigo) used for primary actions and fills.</summary>
     public static readonly Brush Saber = MakeSaber();
     private static Brush MakeSaber()
     {
         var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
-        g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#9B5CFF"), 0));
-        g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#5B8CFF"), 0.55));
-        g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#35D0BA"), 1));
-        g.Freeze(); return g;
-    }
-    private static readonly Brush CardBorder = MakeCardBorder();
-    private static Brush MakeCardBorder()
-    {
-        var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
-        g.GradientStops.Add(new GradientStop(Color.FromArgb(0x70, 0x9B, 0x5C, 0xFF), 0));
-        g.GradientStops.Add(new GradientStop(Color.FromArgb(0x30, 0x2E, 0x2F, 0x45), 0.5));
-        g.GradientStops.Add(new GradientStop(Color.FromArgb(0x50, 0x35, 0xD0, 0xBA), 1));
+        g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#8B5CF6"), 0));
+        g.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#6D62F4"), 1));
         g.Freeze(); return g;
     }
 
@@ -43,25 +33,28 @@ public static class Ui
     public static Action? Changed;
     private static void Touch() => Changed?.Invoke();
 
-    public static TextBlock H1(string t) => new() { Text = t, FontSize = 28, FontWeight = FontWeights.Bold, Foreground = Saber, Margin = new Thickness(0, 0, 0, 14) };
-    public static TextBlock H2(string t) => new() { Text = t, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Text, Margin = new Thickness(0, 10, 0, 6) };
+    public static TextBlock H1(string t) => new() { Text = t, FontSize = 26, FontWeight = FontWeights.SemiBold, Foreground = Text, Margin = new Thickness(0, 0, 0, 6) };
+    public static TextBlock H2(string t) => new() { Text = t, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Text, Margin = new Thickness(0, 12, 0, 6) };
+    /// <summary>Small upper-case section label.</summary>
+    public static TextBlock Eyebrow(string t) => new() { Text = t.ToUpperInvariant(), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Faint, Margin = new Thickness(0, 4, 0, 8) };
     public static TextBlock Label(string t, double size = 13) => new() { Text = t, FontSize = size, Foreground = Text, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
     public static TextBlock Note(string t) => new() { Text = t, FontSize = 12, Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 8) };
 
     public static Border Card(UIElement child, string? title = null)
     {
         var sp = new StackPanel();
-        if (title != null) sp.Children.Add(H2(title));
+        if (title != null) sp.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = Text, Margin = new Thickness(0, 0, 0, 12) });
         sp.Children.Add(child);
-        return new Border { Background = Panel, CornerRadius = new CornerRadius(14), Padding = new Thickness(18, 14, 18, 16), Margin = new Thickness(0, 0, 14, 14), Child = sp, BorderBrush = CardBorder, BorderThickness = new Thickness(1) };
+        return new Border { Background = Panel, CornerRadius = new CornerRadius(8), Padding = new Thickness(20, 18, 20, 18), Margin = new Thickness(0, 0, 0, 16), Child = sp, BorderBrush = Line, BorderThickness = new Thickness(1) };
     }
 
     /// <summary>A small rounded status pill (e.g. "● Connected").</summary>
     public static Border Pill(string text, Brush color)
     {
         var tb = new TextBlock { Text = text, Foreground = color, FontSize = 12, FontWeight = FontWeights.SemiBold };
-        var bg = color is SolidColorBrush sc ? new SolidColorBrush(Color.FromArgb(0x26, sc.Color.R, sc.Color.G, sc.Color.B)) : Panel2;
-        return new Border { Background = bg, BorderBrush = color, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(10, 3, 10, 4), Margin = new Thickness(0, 0, 8, 6), Child = tb };
+        var bg = color is SolidColorBrush sc ? new SolidColorBrush(Color.FromArgb(0x1F, sc.Color.R, sc.Color.G, sc.Color.B)) : Panel2;
+        var bd = color is SolidColorBrush sc2 ? new SolidColorBrush(Color.FromArgb(0x55, sc2.Color.R, sc2.Color.G, sc2.Color.B)) : Line;
+        return new Border { Background = bg, BorderBrush = bd, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 4, 10, 5), Margin = new Thickness(0, 0, 8, 8), Child = tb };
     }
 
     public static StackPanel Stack(params UIElement[] items) { var s = new StackPanel(); foreach (var i in items) s.Children.Add(i); return s; }
@@ -69,7 +62,7 @@ public static class Ui
 
     public static Button Btn(string t, Action onClick, bool primary = false)
     {
-        var b = new Button { Content = t, Margin = new Thickness(0, 4, 8, 4) };
+        var b = new Button { Content = t, Margin = new Thickness(0, 4, 8, 4), HorizontalAlignment = HorizontalAlignment.Left };
         if (primary && Theme.Get("Primary") is { } st) b.Style = st;
         else if (primary) { b.Background = Accent; b.Foreground = Brushes.White; }
         b.Click += (_, _) => onClick();
@@ -166,4 +159,42 @@ public static class Ui
     }
 
     public static string Spaced(string s) => string.Concat(s.Select((c, i) => i > 0 && char.IsUpper(c) && !char.IsUpper(s[i - 1]) ? " " + c : c.ToString()));
+}
+
+/// <summary>
+/// Responsive card grid: as many equal columns as fit (min 420 px each), cards stretched to the column width and
+/// stacked into the shortest column, so pages line up cleanly at any window size.
+/// </summary>
+public sealed class Columns : Panel
+{
+    public double MinColumn { get; set; } = 420;
+    public double Gap { get; set; } = 16;
+    private int Count(double w) => double.IsInfinity(w) ? 1 : Math.Max(1, Math.Min(InternalChildren.Count, (int)((w + Gap) / (MinColumn + Gap))));
+
+    protected override Size MeasureOverride(Size avail)
+    {
+        int n = Count(avail.Width);
+        double colW = double.IsInfinity(avail.Width) ? MinColumn : (avail.Width - Gap * (n - 1)) / n;
+        var h = new double[n];
+        foreach (UIElement c in InternalChildren)
+        {
+            c.Measure(new Size(colW, double.PositiveInfinity));
+            int i = Array.IndexOf(h, h.Min()); h[i] += c.DesiredSize.Height;
+        }
+        return new Size(double.IsInfinity(avail.Width) ? colW * n + Gap * (n - 1) : avail.Width, h.Max());
+    }
+
+    protected override Size ArrangeOverride(Size final)
+    {
+        int n = Count(final.Width);
+        double colW = (final.Width - Gap * (n - 1)) / n;
+        var h = new double[n];
+        foreach (UIElement c in InternalChildren)
+        {
+            int i = Array.IndexOf(h, h.Min());
+            c.Arrange(new Rect(i * (colW + Gap), h[i], colW, c.DesiredSize.Height));
+            h[i] += c.DesiredSize.Height;
+        }
+        return final;
+    }
 }

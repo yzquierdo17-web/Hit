@@ -22,8 +22,18 @@ public sealed partial class Pages
     /// <summary>The profile being edited (a copy — changes go live when you press Apply).</summary>
     private Profile P => _win.Editing;
 
-    private static ScrollViewer Scroll(UIElement e) => new() { Content = e, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(20) };
-    private static WrapPanel Wrap(params UIElement[] e) { var w = new WrapPanel(); foreach (var x in e) w.Children.Add(x); return w; }
+    private static ScrollViewer Scroll(UIElement e)
+    {
+        if (e is FrameworkElement fe) { fe.MaxWidth = 1180; fe.HorizontalAlignment = HorizontalAlignment.Left; }
+        return new() { Content = e, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(32, 26, 32, 24) };
+    }
+    /// <summary>Cards go into the responsive column grid; anything else (buttons, toggles) flows in a row.</summary>
+    private static Panel Wrap(params UIElement[] e)
+    {
+        Panel w = e.Any(x => x is Border) ? new Columns() : new WrapPanel();
+        foreach (var x in e) w.Children.Add(x);
+        return w;
+    }
 
     // ===================================================================== DASHBOARD
     public ControllerView? LiveView; public TextBlock? StatusText, DeviceText, AdviceText, BatteryText;
@@ -31,7 +41,7 @@ public sealed partial class Pages
 
     public UIElement Dashboard()
     {
-        LiveView = new ControllerView { Margin = new Thickness(0, 0, 12, 12) };
+        LiveView = new ControllerView { Margin = new Thickness(0, 0, 0, 16) };
         StatusText = Ui.Label(""); DeviceText = Ui.Label(""); AdviceText = Ui.Note(""); BatteryText = Ui.Label("");
         NoticeList = new ListBox { Height = 160, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line };
         foreach (var n in _win.Notices) NoticeList.Items.Insert(0, n);
@@ -105,7 +115,7 @@ public sealed partial class Pages
         var healthCard = Ui.Card(Ui.Stack(health, Ui.Btn("Run check again", RunHealth)), "Health check");
 
         return Scroll(Ui.Stack(
-            Ui.H1("Saber Plus"),
+            Ui.H1("Dashboard"),
             _pills,
             healthCard,
             fixCard,

@@ -345,8 +345,8 @@ public sealed class TrainerView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         double w = ActualWidth, h = Height;
-        var bg = new LinearGradientBrush(Color.FromRgb(0x14, 0x12, 0x26), Color.FromRgb(0x0E, 0x16, 0x1E), 45);
-        dc.DrawRoundedRectangle(bg, new Pen(Ui.Saber, 1.5), new Rect(0, 0, w, h), 16, 16);
+        var bg = Ui.Panel;
+        dc.DrawRoundedRectangle(bg, new Pen(Ui.Line, 1), new Rect(0, 0, w, h), 8, 8);
         var grid = new Pen(new SolidColorBrush(Color.FromArgb(0x22, 0x9B, 0x5C, 0xFF)), 1);
         for (double x = 40; x < w; x += 40) dc.DrawLine(grid, new Point(x, 0), new Point(x, h));
         for (double y = 40; y < h; y += 40) dc.DrawLine(grid, new Point(0, y), new Point(w, y));
