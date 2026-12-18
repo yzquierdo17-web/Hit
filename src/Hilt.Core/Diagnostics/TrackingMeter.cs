@@ -15,9 +15,11 @@ public sealed class TrackingMeter
     public bool TrackingNow { get; private set; }
     public bool AimingNow { get; private set; }
 
-    public void Add(double now, in PadState raw, in OutputPad output)
+    public void Add(double now, in PadState raw, in OutputPad output) => Add(now, raw.LeftTrigger > 0.1f, output);
+
+    public void Add(double now, bool aiming, in OutputPad output)
     {
-        AimingNow = raw.LeftTrigger > 0.1f;
+        AimingNow = aiming;
         float m = output.RightStick.Length;
         TrackingNow = m > 0.0005f;
         if (TrackingNow && m < SmallestSent) SmallestSent = m;

@@ -525,5 +525,19 @@ T("report rate analysis", () =>
     True(ReportRate.Analyze(new double[] { 0, 1 }).Verdict.StartsWith("Not enough"), "too few");
 });
 
+T("aim on bumpers: aim features follow LB/RB", () =>
+{
+    var p = AimAssist.CompetitivePreset(); p.AimSlowdown.Enabled = true; p.AimSlowdown.Scale = 0.5f; p.AimSlowdown.Blend = 0;
+    p.SetAimOnBumpers(true);
+    True(p.AimSlowdown.Button == Btn.LB && p.IsAiming(new PadState { Buttons = Btn.LB }) && !p.IsAiming(new PadState { LeftTrigger = 1 }), "aim");
+    True(p.IsFiring(new PadState { Buttons = Btn.RB }), "fire");
+    var (e, s) = Make(p);
+    e.Update(Pad(rx: 1), 0, s); float full = s.Pad.RightStick.X;
+    e.Update(Pad(Btn.LB, rx: 1), 0.01, s); Eq(s.Pad.RightStick.X, full * 0.5f, 0.01f);
+    True(s.Pad.Buttons.HasFlag(Btn.LB), "LB still reaches the game");
+    var t = new TrackingMeter(); t.Add(0, p.IsAiming(new PadState { Buttons = Btn.LB }), s.Pad); True(t.AimingNow, "tracking sees LB aim");
+    p.SetAimOnBumpers(false); True(p.AimSlowdown.Button == Btn.LTDigital, "back");
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

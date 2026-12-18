@@ -30,6 +30,8 @@ public sealed partial class Pages
                        "and jump/crouch on the back buttons so your thumb never leaves the stick.",
                 Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, MaxWidth = 640, Margin = new Thickness(0, 6, 0, 12), FontSize = 13,
             },
+            Ui.Check("I aim with LB and fire with RB (Trigger Flip on in game)", () => P.AimOnBumpers, v => { P.SetAimOnBumpers(v); _win.Rebuild(); },
+                "Hilt's aim slowdown, gyro-while-aiming, tracking stats, match reports and shot haptics will follow LB/RB instead of LT/RT."),
             Ui.Row(
                 Ui.Btn("⚡  Apply competitive setup", ApplyCompetitive, primary: true),
                 Ui.Btn("Tune the profile I'm editing", () => { AimAssist.Tune(P); Ui.Changed?.Invoke(); _win.Rebuild(); _win.Notify("Tuned — press Apply"); })),
@@ -44,7 +46,7 @@ public sealed partial class Pages
 
         // Live tracking signal
         _trackLight = new TrackingLight { Label = "TRACKING", Color = Color.FromRgb(0x35, 0xD0, 0xBA) };
-        _aimLight = new TrackingLight { Label = "AIMING (LT)", Color = Color.FromRgb(0x9B, 0x5C, 0xFF) };
+        _aimLight = new TrackingLight { Label = P.AimOnBumpers ? "AIMING (LB)" : "AIMING (LT)", Color = Color.FromRgb(0x9B, 0x5C, 0xFF) };
         _trackPct = new TextBlock { FontSize = 36, FontWeight = FontWeights.Bold, Foreground = Ui.Saber, Text = "—" };
         _trackSmall = Ui.Note("");
         var live = Ui.Card(Ui.Stack(
@@ -94,7 +96,7 @@ public sealed partial class Pages
                 Ui.Note("• Trigger switches on the back: RT in short-travel/microswitch mode for fire, LT in Hall mode."),
                 Ui.Note("• Leadjoy app: jitter filter and smoothing OFF; profile in X-input mode."),
                 Ui.Note("• Keep the right thumb moving on targets. Strafing with only the left stick gives less rotational aim assist."),
-                Ui.Note("• Fire on RT (instant), aim on LT — Hilt's LT reaches 100% at 40% travel, so ADS starts the moment you squeeze.")), "Pro tips")));
+                Ui.Note("• Aiming on LT: Hilt's LT reaches 100% at 40% travel and RT fires at 4%. Aiming on LB/RB (Trigger Flip): bumpers are already instant — tick the LB/RB option above.")), "Pro tips")));
     }
 
     private static T Dock<T>(T e, System.Windows.Controls.Dock d) where T : UIElement { DockPanel.SetDock(e, d); return e; }
@@ -112,6 +114,7 @@ public sealed partial class Pages
     {
         if (!_win.ConfirmLeaveEdits()) return;
         var store = _rt.Store;
+        bool bumpers = P.AimOnBumpers || _rt.Active.AimOnBumpers;
         var p = store.Profiles.FirstOrDefault(x => x.Name == AimAssist.CompetitivePreset().Name);
         if (p == null) { p = AimAssist.CompetitivePreset(); store.Profiles.Add(p); }
         else
@@ -127,6 +130,7 @@ public sealed partial class Pages
         foreach (var other in store.Profiles.Where(x => x != p && x.Games.Any(g => g.Equals("cod.exe", StringComparison.OrdinalIgnoreCase))))
         { other.Games.RemoveAll(g => g.Equals("cod.exe", StringComparison.OrdinalIgnoreCase)); store.Save(other); }
         if (!p.Games.Contains("cod.exe")) p.Games.Add("cod.exe");
+        p.SetAimOnBumpers(bumpers);
         store.Save(p);
         _rt.SelectProfile(p);
         _win.BeginEdit(p);

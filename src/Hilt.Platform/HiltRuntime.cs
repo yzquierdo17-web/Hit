@@ -340,14 +340,16 @@ public sealed class HiltRuntime : IDisposable
                 Engine.Update(raw, now, _sink);
                 if (!Source.VirtualKnown) ProbeVirtualSlot();
                 Latency.Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
-                Tracking.Add(now, raw, Engine.LastOutput);
-                var hs = Engine.Profile.HapticShots;
-                if (_haptic.Step(hs, Engine.LastOutput.RightTrigger, now)) Source.Rumble(0, hs.Strength, (uint)Math.Clamp(hs.PulseMs, 10, 120));
+                var prof = Engine.Profile;
+                Tracking.Add(now, prof.IsAiming(raw), Engine.LastOutput);
+                var hs = prof.HapticShots;
+                bool firing = prof.AimOnBumpers ? (Engine.LastOutput.Buttons & Btn.RB) != 0 : Engine.LastOutput.RightTrigger >= 0.5f;
+                if (_haptic.Step(hs, firing, now)) Source.Rumble(0, hs.Strength, (uint)Math.Clamp(hs.PulseMs, 10, 120));
                 if (Settings.DriftWatch) Drift.Add(raw, now);
             }
             if (Settings.MatchReports)
             {
-                Sessions.Add(now, _fgIsGame && ok, fg, Engine.Profile.Name, raw, Engine.LastOutput);
+                Sessions.Add(now, _fgIsGame && ok, fg, Engine.Profile.Name, Engine.Profile.IsAiming(raw), Engine.Profile.IsFiring(raw), Engine.LastOutput);
             }
             if (_endSessionRequested) { _endSessionRequested = false; Sessions.End(); }
             if (Settings.DriftWatch && now - _lastDriftCheck > 60)

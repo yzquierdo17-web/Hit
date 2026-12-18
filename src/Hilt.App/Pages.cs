@@ -60,6 +60,11 @@ public sealed partial class Pages
             Wrap(
                 Ui.Card(Ui.Stack(DeviceText, AdviceText, Ui.Labeled("Controller", devices), BatteryText,
                     Ui.Row(Ui.Btn("Test rumble", _rt.TestRumble),
+                           Ui.Btn("See what games see", () =>
+                           {
+                               OpenUrl("https://hardwaretester.com/gamepad");
+                               try { Process.Start(new ProcessStartInfo("joy.cpl") { UseShellExecute = true }); } catch { }
+                           }),
                            Ui.Btn("Copy diagnostics", () =>
                            {
                                var report = _rt.Diagnostics() + "\nRecent activity:\n" + string.Join("\n", _win.Notices.TakeLast(15));

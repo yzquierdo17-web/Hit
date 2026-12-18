@@ -99,13 +99,16 @@ public sealed class SessionTracker
 
     /// <summary>Call every frame. gameInFront = a game that has a Hilt profile is the foreground window.</summary>
     public void Add(double now, bool gameInFront, string? game, string profile, in PadState raw, in OutputPad output)
+        => Add(now, gameInFront, game, profile, raw.LeftTrigger > 0.1f, raw.RightTrigger > 0.3f, output);
+
+    public void Add(double now, bool gameInFront, string? game, string profile, bool aiming, bool firing, in OutputPad output)
     {
         if (gameInFront)
         {
             if (!_active) Begin(now, game ?? "", profile);
             _lastSeen = now;
             double dt = _lastT > 0 ? Math.Clamp(now - _lastT, 0, 0.1) : 0; _lastT = now;
-            bool aim = raw.LeftTrigger > 0.1f, rt = raw.RightTrigger > 0.3f;
+            bool aim = aiming, rt = firing;
             _frames++;
             if (aim)
             {

@@ -252,6 +252,20 @@ public sealed class Profile
     public PrecisionSettings Precision { get; set; } = new();
     public List<WeaponPreset> Weapons { get; set; } = WeaponPreset.Defaults();
     public HapticShotSettings HapticShots { get; set; } = new();
+    /// <summary>You aim with LB and fire with RB (Trigger Flip in game). Hilt's aim features follow the bumpers instead of the triggers.</summary>
+    public bool AimOnBumpers { get; set; }
+
+    public bool IsAiming(in PadState raw) => AimOnBumpers ? raw.Has(Btn.LB) : raw.LeftTrigger > 0.1f;
+    public bool IsFiring(in PadState raw) => AimOnBumpers ? raw.Has(Btn.RB) : raw.RightTrigger > 0.3f;
+
+    /// <summary>Switch every aim-related setting between trigger and bumper layouts.</summary>
+    public void SetAimOnBumpers(bool on)
+    {
+        AimOnBumpers = on;
+        Btn from = on ? Btn.LTDigital : Btn.LB, to = on ? Btn.LB : Btn.LTDigital;
+        if (AimSlowdown.Button == from) AimSlowdown.Button = to;
+        if (Gyro.ActivationButton == from) Gyro.ActivationButton = to;
+    }
     /// <summary>Name of the Audio tab preset to switch to with this profile (null = leave audio alone).</summary>
     public string? AudioPreset { get; set; }
     public Dictionary<Btn, ButtonMap> Map { get; set; } = new();

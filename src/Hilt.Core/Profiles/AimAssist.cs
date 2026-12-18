@@ -67,6 +67,7 @@ public static class AimAssist
         ("Left / right trigger deadzone", "0 / 0"),
         ("Vibration / trigger effect", "Off / Off"),
         ("Button layout", "Default (paddles do jump and crouch)"),
+        ("Trigger flip", "Off if you aim on LT/RT · On if you aim with LB and fire with RB (then turn on \"I aim with LB\" in Hilt)"),
         ("Sprint assist", "On, delay 0, sideways + backward On"),
         ("Mantle / crouch assist", "Off / Off"),
         ("Slide/dive behavior", "Hybrid"),

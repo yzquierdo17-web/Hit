@@ -8,9 +8,10 @@ public sealed class HapticShots
     private bool _wasDown; private double _nextAt;
 
     /// <summary>Returns true when a pulse should start now.</summary>
-    public bool Step(HapticShotSettings s, float rightTriggerOut, double now)
+    public bool Step(HapticShotSettings s, float rightTriggerOut, double now) => Step(s, rightTriggerOut >= 0.5f, now);
+
+    public bool Step(HapticShotSettings s, bool down, double now)
     {
-        bool down = rightTriggerOut >= 0.5f;
         bool pulse = false;
         if (s.Enabled && down)
         {
