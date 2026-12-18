@@ -49,8 +49,8 @@ public sealed partial class Pages
     {
         var h = P.HapticShots;
         return Ui.Card(Ui.Stack(
-            Ui.Note("A short buzz every time you fire, so you feel each shot even with in-game vibration off (recommended for competitive). " +
-                    "While RT is held it repeats at the rate below — set it near your weapon's fire rate ÷ 60 (e.g. 600 RPM → 10)."),
+            Ui.Note($"A short buzz every time you fire ({(_rt.Settings.AimOnBumpers ? "RB" : "RT")}), so you feel each shot even with in-game vibration off (recommended for competitive). " +
+                    "While the fire button is held it repeats at the rate below — set it near your weapon's fire rate ÷ 60 (e.g. 600 RPM → 10)."),
             Ui.Check("Haptic shot feedback", () => h.Enabled, v => h.Enabled = v),
             Ui.Slider("Strength", () => h.Strength, v => h.Strength = v, 0.05, 1, 0.05, "0.00"),
             Ui.Slider("Pulses per second while held", () => h.RepeatHz, v => h.RepeatHz = v, 0, 20, 0.5, "0.0", "0 = one pulse per trigger pull."),

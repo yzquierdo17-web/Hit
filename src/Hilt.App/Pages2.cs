@@ -50,6 +50,7 @@ public sealed partial class Pages
                 hideLog,
                 Ui.Note("Steam games: Properties → Controller → Disable Steam Input.")), "4 · No double input"),
             Ui.Card(Ui.Stack(
+                Ui.Check("I aim with LB and fire with RB", () => _rt.Settings.AimOnBumpers, v => _rt.SetAimLayout(v), null, app: true),
                 Ui.Labeled("Start with", Ui.Combo(profiles.Select(p => p.Name).ToList(), profiles.IndexOf(_rt.Active), i => { if (_win.ConfirmLeaveEdits()) _rt.SelectProfile(profiles[i]); }, 300)),
                 Ui.Note("Game profiles (CoD, Delta Force, racing) switch on by themselves when the game is in front."),
                 Ui.Btn("Finish", () => { _rt.Settings.FirstRunDone = true; _rt.Settings.Save(); _win.Go("Dashboard"); }, true)), "5 · Profile")));

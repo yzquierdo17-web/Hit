@@ -33,6 +33,8 @@ public sealed class AppSettings
     public int TickHz { get; set; } = 1000;
     public bool OutputEnabled { get; set; } = true;
     public bool FirstRunDone { get; set; }
+    /// <summary>App-wide control layout: aim with LB, fire with RB (Trigger Flip). Applied to every profile.</summary>
+    public bool AimOnBumpers { get; set; } = true;
     // v1.4
     public bool AutoUpdateCheck { get; set; } = true;
     public DateTime LastUpdateCheckUtc { get; set; }

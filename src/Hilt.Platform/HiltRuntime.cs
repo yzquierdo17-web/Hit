@@ -130,7 +130,11 @@ public sealed class HiltRuntime : IDisposable
             Report?.Invoke(r);
         };
         BuildMenu();
+        // One control layout for every profile (aim LB / fire RB by default).
+        foreach (var prof in Store.Profiles)
+            if (prof.AimOnBumpers != Settings.AimOnBumpers) { prof.SetAimOnBumpers(Settings.AimOnBumpers); try { Store.Save(prof); } catch { } }
         var first = Store.Profiles.FirstOrDefault(p => p.Name == Settings.LastProfile) ?? Store.Profiles.FirstOrDefault() ?? Presets.Default();
+        ApplyAimLayout(first);
         Engine.SetProfile(first);
     }
 
@@ -190,8 +194,22 @@ public sealed class HiltRuntime : IDisposable
     /// <summary>Run an action on the engine thread (safe place to touch Engine/Source/profile objects).</summary>
     public void Post(Action a) => _jobs.Enqueue(a);
 
+    /// <summary>Makes a profile follow the app-wide aim/fire layout (LB/RB or LT/RT).</summary>
+    public void ApplyAimLayout(Profile p) { if (p.AimOnBumpers != Settings.AimOnBumpers) p.SetAimOnBumpers(Settings.AimOnBumpers); }
+
+    /// <summary>Change the app-wide layout and apply it to every profile now.</summary>
+    public void SetAimLayout(bool bumpers)
+    {
+        Settings.AimOnBumpers = bumpers;
+        try { Settings.Save(); } catch { }
+        foreach (var prof in Store.Profiles) { ApplyAimLayout(prof); try { Store.Save(prof); } catch { } }
+        Post(() => ApplyAimLayout(Engine.Profile));
+        Notice?.Invoke(bumpers ? "Layout: aim LB · fire RB (all profiles)" : "Layout: aim LT · fire RT (all profiles)");
+    }
+
     public void SwitchProfile(Profile p, bool announce = true) => Post(() =>
     {
+        ApplyAimLayout(p);
         Engine.ReleaseAll(_sink);
         Engine.SetProfile(p);
         Settings.LastProfile = p.Name;

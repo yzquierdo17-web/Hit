@@ -539,5 +539,23 @@ T("aim on bumpers: aim features follow LB/RB", () =>
     p.SetAimOnBumpers(false); True(p.AimSlowdown.Button == Btn.LTDigital, "back");
 });
 
+T("app-wide LB/RB layout applies to every profile, including switches", () =>
+{
+    var dir = Path.Combine(Path.GetTempPath(), "hilt-layout-" + Guid.NewGuid());
+    var store = new ProfileStore(dir); store.Load();
+    var settings = new AppSettings();
+    True(settings.AimOnBumpers, "default is LB/RB");
+    var rt = new Hilt.Platform.HiltRuntime(settings, store, _ => null);
+    True(store.Profiles.All(p => p.AimOnBumpers), "all profiles follow");
+    var comp = store.Profiles.First(p => p.Name.StartsWith("Competitive"));
+    True(comp.IsAiming(new PadState { Buttons = Btn.LB }) && comp.IsFiring(new PadState { Buttons = Btn.RB }), "LB aims, RB fires");
+    True(!comp.IsAiming(new PadState { LeftTrigger = 1 }), "LT doesn't aim");
+    var gyro = store.Profiles.First(p => p.Name.StartsWith("Gyro Aim")); True(gyro.Gyro.ActivationButton == Btn.LB, "gyro follows LB");
+    var fresh = new Profile(); rt.ApplyAimLayout(fresh); True(fresh.AimOnBumpers && fresh.AimSlowdown.Button == Btn.LB, "new profiles follow");
+    var reloaded = new ProfileStore(dir); reloaded.Load(); True(reloaded.Profiles.All(p => p.AimOnBumpers), "saved to disk");
+    rt.SetAimLayout(false); True(store.Profiles.All(p => !p.AimOnBumpers && p.AimSlowdown.Button == Btn.LTDigital), "switch back");
+    Directory.Delete(dir, true);
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

@@ -455,7 +455,8 @@ public sealed partial class Pages
             Ui.Slider("Rapid distance", () => s.RapidDistance, v => s.RapidDistance = v, 0.01, 0.3, 0.005, "0.000")), t);
         return Scroll(Ui.Stack(Ui.H1("Triggers"),
             Ui.Note("The Saber Plus has a physical switch on each trigger: Hall (analog, 255 steps) or microswitch (short click). These settings work on top of the Hall mode. " +
-                    "For shooters use Instant on RT; for racing leave it off and use a curve."),
+                    "For shooters use Instant on RT; for racing leave it off and use a curve. " +
+                    (_rt.Settings.AimOnBumpers ? "You aim with LB and fire with RB, so these trigger settings don't affect your aiming or shooting." : "")),
             Wrap(Card("Left trigger (LT)", P.LeftTrigger, _ltBar), Card("Right trigger (RT)", P.RightTrigger, _rtBar), HapticCard())));
     }
     public void TickTriggers(Snapshot s) { if (_ltBar != null) _ltBar.Value = s.Output.LeftTrigger; if (_rtBar != null) _rtBar.Value = s.Output.RightTrigger; }

@@ -30,8 +30,14 @@ public sealed partial class Pages
                        "and jump/crouch on the back buttons so your thumb never leaves the stick.",
                 Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, MaxWidth = 640, Margin = new Thickness(0, 6, 0, 12), FontSize = 13,
             },
-            Ui.Check("I aim with LB and fire with RB (Trigger Flip on in game)", () => P.AimOnBumpers, v => { P.SetAimOnBumpers(v); _win.Rebuild(); },
-                "Hilt's aim slowdown, gyro-while-aiming, tracking stats, match reports and shot haptics will follow LB/RB instead of LT/RT."),
+            Ui.Check("I aim with LB and fire with RB (all profiles)", () => _rt.Settings.AimOnBumpers, v =>
+                {
+                    _rt.SetAimLayout(v);
+                    var stored = _rt.Store.Profiles.FirstOrDefault(x => x.Name == _win.EditingOf);
+                    if (!_win.Pending && stored != null) _win.BeginEdit(stored); else P.SetAimOnBumpers(v);
+                    _win.Rebuild();
+                },
+                "One setting for every profile. Aim slowdown, gyro-while-aiming, the tracking meter, match reports and shot haptics follow LB/RB.", app: true),
             Ui.Row(
                 Ui.Btn("⚡  Apply competitive setup", ApplyCompetitive, primary: true),
                 Ui.Btn("Tune the profile I'm editing", () => { AimAssist.Tune(P); Ui.Changed?.Invoke(); _win.Rebuild(); _win.Notify("Tuned — press Apply"); })),
@@ -46,7 +52,7 @@ public sealed partial class Pages
 
         // Live tracking signal
         _trackLight = new TrackingLight { Label = "TRACKING", Color = Color.FromRgb(0x35, 0xD0, 0xBA) };
-        _aimLight = new TrackingLight { Label = P.AimOnBumpers ? "AIMING (LB)" : "AIMING (LT)", Color = Color.FromRgb(0x9B, 0x5C, 0xFF) };
+        _aimLight = new TrackingLight { Label = _rt.Settings.AimOnBumpers ? "AIMING (LB)" : "AIMING (LT)", Color = Color.FromRgb(0x9B, 0x5C, 0xFF) };
         _trackPct = new TextBlock { FontSize = 36, FontWeight = FontWeights.Bold, Foreground = Ui.Saber, Text = "—" };
         _trackSmall = Ui.Note("");
         var live = Ui.Card(Ui.Stack(
@@ -96,7 +102,7 @@ public sealed partial class Pages
                 Ui.Note("• Trigger switches on the back: RT in short-travel/microswitch mode for fire, LT in Hall mode."),
                 Ui.Note("• Leadjoy app: jitter filter and smoothing OFF; profile in X-input mode."),
                 Ui.Note("• Keep the right thumb moving on targets. Strafing with only the left stick gives less rotational aim assist."),
-                Ui.Note("• Aiming on LT: Hilt's LT reaches 100% at 40% travel and RT fires at 4%. Aiming on LB/RB (Trigger Flip): bumpers are already instant — tick the LB/RB option above.")), "Pro tips")));
+                Ui.Note("• Aiming on LT: Hilt's LT reaches 100% at 40% travel and RT fires at 4%. Aiming on LB / firing on RB: bumpers are already instant, nothing to tune — keep Trigger Flip on in Warzone.")), "Pro tips")));
     }
 
     private static T Dock<T>(T e, System.Windows.Controls.Dock d) where T : UIElement { DockPanel.SetDock(e, d); return e; }
@@ -114,7 +120,7 @@ public sealed partial class Pages
     {
         if (!_win.ConfirmLeaveEdits()) return;
         var store = _rt.Store;
-        bool bumpers = P.AimOnBumpers || _rt.Active.AimOnBumpers;
+        bool bumpers = _rt.Settings.AimOnBumpers;
         var p = store.Profiles.FirstOrDefault(x => x.Name == AimAssist.CompetitivePreset().Name);
         if (p == null) { p = AimAssist.CompetitivePreset(); store.Profiles.Add(p); }
         else
