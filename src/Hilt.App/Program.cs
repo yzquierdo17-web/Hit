@@ -14,7 +14,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args.Length > 0 && args[0] == "--selftest") return SelfTest.Run(args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "selftest.txt"));
+        if (args.Length > 0 && args[0] == "--selftest") return SelfTest.Run(args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "selftest.txt"), args.Length > 2 ? args[2] : null);
 
         using var single = new Mutex(true, "Hilt.SaberPlus.SingleInstance", out bool first);
         if (!first) { MessageBox.Show("Hilt is already running — check the tray (near the clock).", "Hilt"); return 0; }

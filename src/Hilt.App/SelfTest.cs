@@ -19,7 +19,27 @@ namespace Hilt.App;
 /// </summary>
 public static class SelfTest
 {
-    public static int Run(string reportPath)
+    /// <summary>Renders the window's content to a PNG (works off-screen).</summary>
+    public static void Shot(Window win, string path)
+    {
+        if (win.Content is not FrameworkElement root) return;
+        root.UpdateLayout();
+        int w = (int)Math.Max(1, root.ActualWidth), h = (int)Math.Max(1, root.ActualHeight);
+        var dv = new System.Windows.Media.DrawingVisual();
+        using (var dc = dv.RenderOpen())
+        {
+            dc.DrawRectangle(win.Background, null, new Rect(0, 0, w, h));
+            dc.DrawRectangle(new System.Windows.Media.VisualBrush(root), null, new Rect(0, 0, w, h));
+        }
+        var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(w, h, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        bmp.Render(dv);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        using var f = File.Create(path); enc.Save(f);
+    }
+
+    public static int Run(string reportPath, string? shotsDir = null)
     {
         var log = new StringBuilder();
         int failures = 0;
@@ -44,7 +64,7 @@ public static class SelfTest
             MainWindow? win = null;
             Check("main window opens", () =>
             {
-                win = new MainWindow(rt, selfTest: true) { Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false };
+                win = new MainWindow(rt, selfTest: true) { Left = -20000, Top = -20000, Width = 1280, Height = 820, ShowInTaskbar = false, ShowActivated = false };
                 try { win.Show(); } catch (Exception e) { log.AppendLine("note  window could not be shown on this machine: " + e.Message); }
                 Pump();
             });
@@ -55,7 +75,8 @@ public static class SelfTest
                     {
                         win.Go(page); Pump();
                         if (win.CurrentPage != page) throw new Exception("didn't open");
-                        win.TestTicks(); Pump(); win.TestTicks();
+                        win.TestTicks(); Pump(); win.TestTicks(); Pump();
+                        if (shotsDir != null) Shot(win, Path.Combine(shotsDir, $"{MainWindow.AllPages.ToList().IndexOf(page):00}-{page.Replace(' ', '-')}.png"));
                     });
 
                 Check("edit → Apply → Undo", () =>
