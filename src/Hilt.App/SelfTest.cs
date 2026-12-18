@@ -64,7 +64,7 @@ public static class SelfTest
             MainWindow? win = null;
             Check("main window opens", () =>
             {
-                win = new MainWindow(rt, selfTest: true) { Left = -20000, Top = -20000, Width = 1280, Height = 820, ShowInTaskbar = false, ShowActivated = false };
+                win = new MainWindow(rt, selfTest: true) { Left = -20000, Top = -20000, Width = 1280, Height = 860, ShowInTaskbar = false, ShowActivated = false };
                 try { win.Show(); } catch (Exception e) { log.AppendLine("note  window could not be shown on this machine: " + e.Message); }
                 Pump();
             });

@@ -156,12 +156,12 @@ public sealed partial class Pages
                 (s.Connected ? "● Controller connected" : "○ No controller", s.Connected ? Ui.Good : Ui.Bad),
                 (s.OutputOn ? "● Virtual pad on" : "○ Virtual pad off", s.OutputOn ? Ui.Good : Ui.Warn),
                 ($"{s.InputHz:0} Hz input", s.InputHz >= 500 ? Ui.Accent2 : s.InputHz > 0 ? Ui.Warn : Ui.Dim),
-                ($"Profile · {s.Profile}", Ui.Accent),
-                (b.Percent >= 0 ? $"Battery {b.Percent}%" : b.Connection, b.Percent is >= 0 and <= 20 ? Ui.Bad : Ui.Dim),
+                ($"Profile · {(string.IsNullOrWhiteSpace(s.Profile) ? _rt.Active.Name : s.Profile)}", Ui.Accent),
+                (!s.Connected ? "" : b.Percent >= 0 ? $"Battery {b.Percent}%" : b.Connection, b.Percent is >= 0 and <= 20 ? Ui.Bad : Ui.Dim),
                 ($"Aim assist score {AimAssist.Score(_rt.Active)}", Ui.Accent2),
             };
             var key = string.Join("|", items.Select(i => i.Item1));
-            if (key != _pillKey) { _pillKey = key; _pills.Children.Clear(); foreach (var (t, c) in items) _pills.Children.Add(Ui.Pill(t, c)); }
+            if (key != _pillKey) { _pillKey = key; _pills.Children.Clear(); foreach (var (t, c) in items) if (!string.IsNullOrWhiteSpace(t) && t.Trim() != "-" && t.Trim() != "—") _pills.Children.Add(Ui.Pill(t, c)); }
         }
         if (LiveView != null) { LiveView.Snap = s; LiveView.InvalidateVisual(); }
         if (DeviceText != null)
@@ -185,7 +185,7 @@ public sealed partial class Pages
     // ===================================================================== PROFILES
     public UIElement Profiles()
     {
-        var list = new ListBox { Width = 280, Height = 360, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line };
+        var list = new ListBox { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Stretch, Height = 360, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line };
         foreach (var p in _rt.Store.Profiles) list.Items.Add(p.Name + (p == _rt.Active ? "   ● active" : "") + (p.Name == _win.EditingOf ? "   ✎" : ""));
         list.SelectedIndex = _rt.Store.Profiles.FindIndex(p => p.Name == _win.EditingOf);
         Profile? Sel() => list.SelectedIndex >= 0 ? _rt.Store.Profiles[list.SelectedIndex] : null;
@@ -281,7 +281,7 @@ public sealed partial class Pages
     public UIElement ButtonsPage()
     {
         var editorHost = new ContentControl();
-        var list = new ListBox { Width = 250, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line, Height = 520 };
+        var list = new ListBox { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line, Height = 520 };
         var srcs = Buttons.Physical.ToList();
         Dictionary<Btn, ButtonMap> CurrentMap()
         {
@@ -582,7 +582,7 @@ public sealed partial class Pages
     // ===================================================================== MACROS
     public UIElement Macros()
     {
-        var list = new ListBox { Width = 220, Height = 300, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line };
+        var list = new ListBox { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Stretch, Height = 300, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line };
         var host = new ContentControl();
         void Fill() { list.Items.Clear(); foreach (var m in P.Macros) list.Items.Add(m.Name); }
         void Show(Macro m)

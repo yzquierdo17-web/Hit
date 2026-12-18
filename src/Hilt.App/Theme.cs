@@ -343,8 +343,8 @@ public static class Theme
       <Setter.Value>
         <ControlTemplate TargetType="ListBoxItem">
           <Grid Margin="0,1">
-            <Border x:Name="b" CornerRadius="6" Background="Transparent" Padding="12,7"><ContentPresenter/></Border>
-            <Border x:Name="bar" Width="3" CornerRadius="2" HorizontalAlignment="Left" Margin="0,9" Background="#8B5CF6" Opacity="0"/>
+            <Border x:Name="b" CornerRadius="6" Background="Transparent" Padding="12,6"><ContentPresenter/></Border>
+            <Border x:Name="bar" Width="3" CornerRadius="2" HorizontalAlignment="Left" Margin="0,8" Background="#8B5CF6" Opacity="0"/>
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#1B1C25"/></Trigger>

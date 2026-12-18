@@ -51,7 +51,7 @@ public sealed class MainWindow : Window
         _rt = rt;
         _pages = new Pages(rt, this);
         Title = "Hilt — Saber Plus";
-        Width = 1240; Height = 820; MinWidth = 900; MinHeight = 600;
+        Width = 1280; Height = 860; MinWidth = 960; MinHeight = 640;
         Background = MakeBackdrop(); Foreground = Ui.Text;
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -66,7 +66,7 @@ public sealed class MainWindow : Window
             _nav.Items.Add(new ListBoxItem
             {
                 Content = new TextBlock { Text = section.ToUpperInvariant(), FontSize = 10.5, FontWeight = FontWeights.SemiBold, Foreground = Ui.Faint },
-                IsEnabled = false, Focusable = false, IsHitTestVisible = false, Padding = new Thickness(12, 12, 0, 4), Background = Brushes.Transparent,
+                IsEnabled = false, Focusable = false, IsHitTestVisible = false, Padding = new Thickness(12, 9, 0, 3), Background = Brushes.Transparent,
                 Template = HeaderTemplate(),
             });
             foreach (var n in pages)
@@ -90,7 +90,7 @@ public sealed class MainWindow : Window
         var words = new StackPanel { Margin = new Thickness(11, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(new TextBlock { Text = "Hilt", FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text });
         words.Children.Add(new TextBlock { Text = "Saber Plus control center", FontSize = 11, Foreground = Ui.Faint });
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 20, 16, 10) };
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 18, 16, 6) };
         head.Children.Add(mark); head.Children.Add(words);
 
         // Footer: live connection status, always visible.
@@ -103,7 +103,7 @@ public sealed class MainWindow : Window
         {
             Margin = new Thickness(12, 4, 12, 12), Padding = new Thickness(12, 9, 12, 10), CornerRadius = new CornerRadius(6),
             Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Child = statusRow,
-            ToolTip = "Controller and virtual pad status. Open the Dashboard for the full health check.",
+            ToolTip = "Controller and virtual pad status. Click for the full health check.", Cursor = System.Windows.Input.Cursors.Hand,
         };
         foot.MouseLeftButtonUp += (_, _) => Go("Dashboard");
 

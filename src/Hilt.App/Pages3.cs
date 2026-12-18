@@ -52,7 +52,7 @@ public sealed partial class Pages
         // Live tracking signal
         _trackLight = new TrackingLight { Label = "TRACKING", Color = Color.FromRgb(0x35, 0xD0, 0xBA) };
         _aimLight = new TrackingLight { Label = _rt.Settings.AimOnBumpers ? "AIMING (LB)" : "AIMING (LT)", Color = Color.FromRgb(0x9B, 0x5C, 0xFF) };
-        _trackPct = new TextBlock { FontSize = 34, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, Text = "—" };
+        _trackPct = new TextBlock { FontSize = 34, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text, Text = "Waiting for aim input" };
         _trackSmall = Ui.Note("");
         var live = Ui.Card(Ui.Stack(
             Ui.Row(_aimLight, _trackLight),
@@ -149,7 +149,9 @@ public sealed partial class Pages
         _trackLight.On = t.TrackingNow; _trackLight.InvalidateVisual();
         _aimLight.On = t.AimingNow; _aimLight.InvalidateVisual();
         var pct = t.TrackingWhileAimingPercent;
-        _trackPct.Text = double.IsNaN(pct) ? "—" : $"{pct:0}%";
+        bool none = double.IsNaN(pct);
+        _trackPct.Text = none ? "Waiting for aim input" : $"{pct:0}%";
+        _trackPct.FontSize = none ? 17 : 34; _trackPct.Foreground = none ? Ui.Faint : Ui.Text;
         _trackSmall.Text = t.SmallestSent < 1f
             ? $"Smallest right-stick movement sent to the game: {t.SmallestSent * 100:0.0}% of full tilt  ·  {s.InputHz:0} updates/s"
             : $"Move the right stick to measure  ·  {s.InputHz:0} updates/s";
