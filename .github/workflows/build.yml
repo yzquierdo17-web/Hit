@@ -49,6 +49,13 @@ jobs:
           Copy-Item README.md, docs -Destination dist -Recurse -Force
           Compress-Archive dist\* Hilt-win-x64.zip -Force
 
+      - name: Self-test (opens every page of the real app)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\Hilt.exe -ArgumentList '--selftest', "$pwd\selftest.txt" -Wait -PassThru
+          if (Test-Path selftest.txt) { Get-Content selftest.txt } else { Write-Host "no report written" }
+          if ($p.ExitCode -ne 0) { throw "Self-test failed (exit $($p.ExitCode))" }
+
       - name: Installer
         shell: pwsh
         run: |

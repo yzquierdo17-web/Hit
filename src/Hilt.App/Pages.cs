@@ -72,9 +72,42 @@ public sealed partial class Pages
             hideStatus.Foreground = st.Good ? Ui.Good : Ui.Warn;
         }));
 
+        var health = new StackPanel();
+        void RunHealth()
+        {
+            health.Children.Clear();
+            health.Children.Add(Ui.Note("Checking…"));
+            System.Threading.Tasks.Task.Run(() => { try { return HealthCheck.Run(_rt); } catch (Exception e) { return new List<HealthCheck.Item> { new(HealthCheck.Level.Warn, "Check failed", e.Message) }; } })
+                .ContinueWith(t => _win.Dispatcher.InvokeAsync(() =>
+                {
+                    health.Children.Clear();
+                    int bad = t.Result.Count(i => i.Level == HealthCheck.Level.Fail);
+                    health.Children.Add(new TextBlock
+                    {
+                        Text = bad == 0 ? "✔ Everything a game needs is in place." : $"✖ {bad} problem{(bad == 1 ? "" : "s")} to fix before Warzone will work properly:",
+                        Foreground = bad == 0 ? Ui.Good : Ui.Bad, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 6),
+                    });
+                    foreach (var i in t.Result.OrderBy(i => i.Level == HealthCheck.Level.Fail ? 0 : i.Level == HealthCheck.Level.Warn ? 1 : 2))
+                        health.Children.Add(new DockPanel
+                        {
+                            Margin = new Thickness(0, 2, 0, 2),
+                            Children =
+                            {
+                                Dock(new TextBlock { Text = i.Level == HealthCheck.Level.Ok ? "✔" : i.Level == HealthCheck.Level.Warn ? "!" : "✖", Width = 22, FontWeight = FontWeights.Bold,
+                                    Foreground = i.Level == HealthCheck.Level.Ok ? Ui.Good : i.Level == HealthCheck.Level.Warn ? Ui.Warn : Ui.Bad }, System.Windows.Controls.Dock.Left),
+                                Ui.Stack(new TextBlock { Text = i.Title, Foreground = Ui.Text, FontWeight = FontWeights.SemiBold },
+                                         new TextBlock { Text = i.Detail, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, MaxWidth = 820, FontSize = 12 }),
+                            },
+                        });
+                }));
+        }
+        RunHealth();
+        var healthCard = Ui.Card(Ui.Stack(health, Ui.Btn("Run check again", RunHealth)), "Health check");
+
         return Scroll(Ui.Stack(
             Ui.H1("Saber Plus"),
             _pills,
+            healthCard,
             fixCard,
             LiveView,
             Wrap(
@@ -100,12 +133,13 @@ public sealed partial class Pages
                 Ui.Card(NoticeList, "Activity"))));
     }
 
-    private WrapPanel? _pills; private string _pillKey = "";
+    private WrapPanel? _pills; private string _pillKey = ""; private DateTime _pillsAt;
 
     public void Tick(Snapshot s)
     {
-        if (_pills != null)
+        if (_pills != null && (DateTime.UtcNow - _pillsAt).TotalMilliseconds > 500)
         {
+            _pillsAt = DateTime.UtcNow;
             var b = _rt.Battery;
             var items = new (string, Brush)[]
             {

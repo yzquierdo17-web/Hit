@@ -14,17 +14,22 @@ namespace Hilt.App;
 /// </summary>
 public static class Theme
 {
-    public static void Apply(Application app)
+    public static string? LastError { get; private set; }
+
+    public static bool Apply(Application app)
     {
         try
         {
             var dict = (ResourceDictionary)XamlReader.Parse(Xaml);
             app.Resources.MergedDictionaries.Add(dict);
+            return true;
         }
         catch (Exception e)
         {
+            LastError = e.Message;
             // Never block startup over styling — fall back to the plain look and log why.
             try { File.AppendAllText(Path.Combine(Path.GetDirectoryName(AppSettings.FilePath)!, "crash.log"), $"{DateTime.Now:s} theme: {e}\n\n"); } catch { }
+            return false;
         }
     }
 

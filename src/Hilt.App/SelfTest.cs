@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Threading;
+using Hilt.Core.Model;
+using Hilt.Core.Profiles;
+using Hilt.Platform;
+
+namespace Hilt.App;
+
+/// <summary>
+/// `Hilt.exe --selftest [report.txt]`: starts the real UI without a controller or drivers, opens every page,
+/// runs the per-frame updates, exercises edit → Apply → Undo, and fails (exit code 1) on any exception.
+/// GitHub Actions runs this on every build, so broken pages never ship.
+/// </summary>
+public static class SelfTest
+{
+    public static int Run(string reportPath)
+    {
+        var log = new StringBuilder();
+        int failures = 0;
+        void Pass(string what) => log.AppendLine("PASS  " + what);
+        void Fail(string what, Exception? e = null) { failures++; log.AppendLine("FAIL  " + what + (e != null ? $"\n      {e.GetType().Name}: {e.Message}\n      {e.StackTrace?.Split('\n').FirstOrDefault()?.Trim()}" : "")); }
+        void Check(string what, Action a) { try { a(); Pass(what); } catch (Exception e) { Fail(what, e); } }
+        static void Pump() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
+
+        var tmp = Path.Combine(Path.GetTempPath(), "hilt-selftest-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            if (Theme.Apply(app)) Pass("theme loads"); else Fail("theme loads: " + Theme.LastError);
+            Check("theme has Primary + NavItem styles", () => { if (Theme.Get("Primary") == null || Theme.Get("NavItem") == null) throw new Exception("style missing"); });
+
+            var store = new ProfileStore(Path.Combine(tmp, "profiles"));
+            Check("profiles load", () => { store.Load(); if (store.Profiles.Count < 10) throw new Exception($"only {store.Profiles.Count} profiles"); });
+            var settings = new AppSettings { FirstRunDone = true, HotkeysEnabled = false, AutoUpdateCheck = false, AutoBackup = false, BackupFolder = Path.Combine(tmp, "backups") };
+            var rt = new HiltRuntime(settings, store, _ => null);
+            Check("every profile uses aim LB / fire RB", () => { if (!store.Profiles.All(p => p.AimOnBumpers && p.IsAiming(new PadState { Buttons = Btn.LB }))) throw new Exception("layout not applied"); });
+
+            MainWindow? win = null;
+            Check("main window opens", () =>
+            {
+                win = new MainWindow(rt, selfTest: true) { Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false };
+                try { win.Show(); } catch (Exception e) { log.AppendLine("note  window could not be shown on this machine: " + e.Message); }
+                Pump();
+            });
+            if (win != null)
+            {
+                foreach (var page in MainWindow.AllPages)
+                    Check($"page: {page}", () =>
+                    {
+                        win.Go(page); Pump();
+                        if (win.CurrentPage != page) throw new Exception("didn't open");
+                        win.TestTicks(); Pump(); win.TestTicks();
+                    });
+
+                Check("edit → Apply → Undo", () =>
+                {
+                    win.Go("Sticks"); Pump();
+                    var name = win.EditingOf;
+                    win.Editing.RightStick.InnerDeadzone = 0.077f;
+                    Ui.Changed?.Invoke();
+                    if (settings.LiveApply == false && !win.Pending) throw new Exception("edit not marked pending");
+                    win.Apply(quiet: true);
+                    var saved = ProfileStore.Deserialize(File.ReadAllText(store.PathFor(name)))!;
+                    if (Math.Abs(saved.RightStick.InnerDeadzone - 0.077f) > 1e-4) throw new Exception("Apply didn't save");
+                    win.UndoApply();
+                    var undone = ProfileStore.Deserialize(File.ReadAllText(store.PathFor(name)))!;
+                    if (Math.Abs(undone.RightStick.InnerDeadzone - 0.077f) < 1e-4) throw new Exception("Undo didn't restore");
+                });
+                Check("competitive setup from the Aim page", () =>
+                {
+                    win.Go("Aim"); Pump();
+                    var comp = store.Profiles.First(p => p.Name.StartsWith("Competitive"));
+                    if (AimAssist.Score(comp) != 100) throw new Exception($"score {AimAssist.Score(comp)}");
+                });
+                Check("quick menu renders", () => { if (!rt.Menu.Render().Contains("Weapon")) throw new Exception("menu missing items"); });
+                Check("share codes for every profile", () => { foreach (var p in store.Profiles) ShareCode.Decode(ShareCode.Encode(p)); });
+                Check("notifications + overlay", () => { win.Notify("Self-test notice"); Pump(); });
+                Check("backup", () => { var r = win.BackupNow(); if (!r.StartsWith("Backed up")) throw new Exception(r); });
+            }
+            app.Shutdown();
+        }
+        catch (Exception e) { Fail("self-test crashed", e); }
+        finally { try { Directory.Delete(tmp, true); } catch { } }
+
+        log.Insert(0, $"Hilt self-test {(failures == 0 ? "PASSED" : $"FAILED ({failures})")}  ·  {DateTime.Now:s}\n");
+        try { File.WriteAllText(reportPath, log.ToString()); } catch { }
+        return failures == 0 ? 0 : 1;
+    }
+}

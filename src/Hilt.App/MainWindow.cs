@@ -36,8 +36,11 @@ public sealed class MainWindow : Window
         ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5", ["Trainer"] = "\uE7FC", ["Reports"] = "\uE9D2", ["Audio"] = "\uE7F5",
     };
 
-    public MainWindow(HiltRuntime rt)
+    private readonly bool _selfTest;
+
+    public MainWindow(HiltRuntime rt, bool selfTest = false)
     {
+        _selfTest = selfTest;
         _rt = rt;
         _pages = new Pages(rt, this);
         Title = "Hilt — Saber Plus";
@@ -93,8 +96,11 @@ public sealed class MainWindow : Window
         });
         BeginEdit(_rt.Active);
         _rt.Report += r => Dispatcher.InvokeAsync(() => { if (_page == "Reports") Rebuild(); _tray?.ShowBalloonTip(4000, "Hilt match report", r.Summary, Forms.ToolTipIcon.None); });
-        RegisterHotkeys();
-        Dispatcher.InvokeAsync(StartupChecks, DispatcherPriority.ApplicationIdle);
+        if (!selfTest)
+        {
+            RegisterHotkeys();
+            Dispatcher.InvokeAsync(StartupChecks, DispatcherPriority.ApplicationIdle);
+        }
         KeyDown += (_, e) =>
         {
             if (e.Key == System.Windows.Input.Key.S && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control) { Apply(); e.Handled = true; }
@@ -106,7 +112,7 @@ public sealed class MainWindow : Window
         _slow.Tick += (_, _) => TickSlow();
         _fast.Start(); _slow.Start();
 
-        SetupTray();
+        if (!selfTest) SetupTray();
         _nav.SelectedIndex = rt.Settings.FirstRunDone ? 1 : 0;
         Closing += (_, e) => { if (!_exiting) { e.Cancel = true; Hide(); _tray?.ShowBalloonTip(1500, "Hilt", "Still running in the tray.", Forms.ToolTipIcon.None); } };
     }
@@ -135,13 +141,19 @@ public sealed class MainWindow : Window
         };
     }
 
-    private void TickFast()
+    /// <summary>Self-test: run the per-frame and slow UI updates once, as if the app were running.</summary>
+    public void TestTicks() { TickFast(true); TickSlow(); }
+    public static IReadOnlyList<string> AllPages => PageNames;
+    public string CurrentPage => _page;
+
+    private void TickFast() => TickFast(false);
+    private void TickFast(bool force)
     {
         var s = _rt.Snapshot;
         // In-game quick menu (hold Home) lives in the overlay, even when this window is hidden.
         if (s.Menu != null) { _overlay.Show(s.Menu); _menuShown = true; }
         else if (_menuShown) { _menuShown = false; _overlay.Flash("Closed", 0.6); }
-        if (!IsVisible) return;
+        if (!IsVisible && !force) return;
         switch (_page)
         {
             case "Dashboard": _pages.Tick(s); break;

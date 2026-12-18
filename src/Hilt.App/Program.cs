@@ -14,6 +14,8 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--selftest") return SelfTest.Run(args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "selftest.txt"));
+
         using var single = new Mutex(true, "Hilt.SaberPlus.SingleInstance", out bool first);
         if (!first) { MessageBox.Show("Hilt is already running — check the tray (near the clock).", "Hilt"); return 0; }
 
@@ -25,11 +27,15 @@ public static class Program
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         Theme.Apply(app);
+        string? lastUiError = null;
         app.DispatcherUnhandledException += (_, e) =>
         {
-            File.AppendAllText(Path.Combine(Path.GetDirectoryName(AppSettings.FilePath)!, "crash.log"), $"{DateTime.Now:s} {e.Exception}\n\n");
-            MessageBox.Show("Something went wrong: " + e.Exception.Message + "\n(Details in %AppData%\\Hilt\\crash.log)", "Hilt");
+            // Never pop a dialog over a game (it would steal focus and the game would stop reading the controller).
+            try { File.AppendAllText(Path.Combine(Path.GetDirectoryName(AppSettings.FilePath)!, "crash.log"), $"{DateTime.Now:s} {e.Exception}\n\n"); } catch { }
             e.Handled = true;
+            if (e.Exception.Message == lastUiError) return;
+            lastUiError = e.Exception.Message;
+            if (Application.Current?.MainWindow is MainWindow mw) mw.Notify("Hilt hit an error (saved to crash.log): " + e.Exception.Message);
         };
 
         var settings = AppSettings.Load();
@@ -38,6 +44,7 @@ public static class Program
 
         var rt = new HiltRuntime(settings, store, type => new ViGEmPad(type));
         var win = new MainWindow(rt);
+        app.MainWindow = win;
         rt.Start();
         bool minimized = settings.StartMinimized || args.Contains("--minimized");
         if (!minimized) win.Show();
