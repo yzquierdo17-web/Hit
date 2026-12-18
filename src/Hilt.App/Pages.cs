@@ -60,6 +60,11 @@ public sealed partial class Pages
             Wrap(
                 Ui.Card(Ui.Stack(DeviceText, AdviceText, Ui.Labeled("Controller", devices), BatteryText,
                     Ui.Row(Ui.Btn("Test rumble", _rt.TestRumble),
+                           Ui.Btn("Open game log", () =>
+                           {
+                               if (File.Exists(HiltRuntime.GameLogPath)) Process.Start("explorer.exe", $"/select,\"{HiltRuntime.GameLogPath}\"");
+                               else _win.Notify("No game log yet — it's written while a game is in front");
+                           }),
                            Ui.Btn("See what games see", () =>
                            {
                                OpenUrl("https://hardwaretester.com/gamepad");

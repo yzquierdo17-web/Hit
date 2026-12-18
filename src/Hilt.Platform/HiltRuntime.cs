@@ -241,6 +241,34 @@ public sealed class HiltRuntime : IDisposable
 
     private long _probeUntil;
     private string _lastError = "";
+    private double _lastGameLog;
+    public static string GameLogPath => Path.Combine(Path.GetDirectoryName(AppSettings.FilePath)!, "game-log.txt");
+
+    /// <summary>
+    /// While a game is in front, write a line every 0.5 s: what Hilt reads, what it sends, and whether Windows'
+    /// controller slots are updating. Keeps the last ~2 MB. Used to see exactly where input stops in a game.
+    /// </summary>
+    private void GameLog(double now, string? fg, bool ok, in PadState raw)
+    {
+        if (fg == null || fg.Equals("Hilt.exe", StringComparison.OrdinalIgnoreCase) || now - _lastGameLog < 0.5) return;
+        _lastGameLog = now;
+        try
+        {
+            string Slot(int i) => i < 0 ? "-" : XInputDirect.Get(i, out var st) ? $"pkt {st.Packet} LX {st.Pad.LX} btn {st.Pad.Buttons:X4}" : "empty";
+            var o = Engine.LastOutput;
+            var line = $"{DateTime.Now:HH:mm:ss.fff} fg={fg} prof={Engine.Profile.Name} ok={ok} via={Source.Backend} vslot={(Source.VirtualKnown ? Source.VirtualSlot + 1 : 0)} " +
+                       $"pad={(_pad != null ? "on" : "OFF")} loop={InputRate.Hz:0}/{_loopHzForLog:0} " +
+                       $"raw[b={raw.Buttons} L={raw.LeftStick} R={raw.RightStick} LT={raw.LeftTrigger:0.00} RT={raw.RightTrigger:0.00}] " +
+                       $"sent[b={o.Buttons} L={o.LeftStick} R={o.RightStick} LT={o.LeftTrigger:0.00} RT={o.RightTrigger:0.00}] " +
+                       $"real({Slot(Source.DirectSlot)}) virtual({Slot(Source.VirtualKnown ? Source.VirtualSlot : -1)}) menu={Engine.MenuOpen}" +
+                       (_lastError.Length > 0 ? $" err={_lastError}" : "");
+            var f = new FileInfo(GameLogPath);
+            if (f.Exists && f.Length > 2_000_000) { File.Move(GameLogPath, GameLogPath + ".old", true); }
+            File.AppendAllText(GameLogPath, line + Environment.NewLine);
+        }
+        catch { }
+    }
+    private double _loopHzForLog;
     private volatile bool _timerPrecise;
     private static readonly OutputPad Probe = new() { LeftTrigger = 90 / 255f, RightTrigger = 60 / 255f };
 
@@ -362,6 +390,9 @@ public sealed class HiltRuntime : IDisposable
                 foreach (var w in Drift.Check(Engine.Profile))
                     if (_driftWarned.Add(w[..Math.Min(20, w.Length)] + Engine.Profile.Name)) Notice?.Invoke("Drift watch: " + w);
             }
+
+            _loopHzForLog = loopHz;
+            GameLog(now, fg, ok, raw);
 
             if (_rumbleDirty)
             {
