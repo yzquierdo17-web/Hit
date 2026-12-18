@@ -95,6 +95,25 @@ public sealed class HighResTimer : IDisposable
         try { _timer = CreateWaitableTimerExW(IntPtr.Zero, null, 0x2 /*HIGH_RESOLUTION*/, 0x1F0003); } catch { _timer = IntPtr.Zero; }
     }
 
+    [System.Runtime.InteropServices.DllImport("avrt.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr AvSetMmThreadCharacteristicsW(string task, ref uint index);
+
+    /// <summary>Ask Windows' multimedia scheduler to treat this thread like a game's input thread.</summary>
+    public static void BoostThread() { try { uint i = 0; AvSetMmThreadCharacteristicsW("Games", ref i); } catch { } }
+
+    /// <summary>True once the timer alone proved too coarse; then the last stretch of each wait spins.</summary>
+    public bool Precise { get; set; }
+
+    /// <summary>Waits until `deadline` (seconds on `sw`): timer for the bulk, a short yield-spin for the rest when Precise.</summary>
+    public void WaitUntil(System.Diagnostics.Stopwatch sw, double deadline)
+    {
+        double remaining = deadline - sw.Elapsed.TotalSeconds;
+        if (remaining <= 0) return;
+        if (!Precise) { Wait1ms(); return; }
+        if (remaining > 0.0015) Wait1ms();
+        while (sw.Elapsed.TotalSeconds < deadline) Thread.Yield();
+    }
+
     /// <summary>Waits about one millisecond.</summary>
     public void Wait1ms()
     {

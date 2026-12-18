@@ -226,6 +226,7 @@ public sealed class HiltRuntime : IDisposable
         sb.AppendLine($"Profile: {s.Profile}  ·  output type {Engine.Profile.Output}  ·  send to games: {Settings.OutputEnabled}  ·  auto-switch: {Settings.AutoSwitchProfiles}");
         sb.AppendLine($"Virtual pad: {(s.OutputOn ? "ON" : "OFF")}  ·  {(_pad != null ? $"{_pad.Type}, XInput slot {(_pad.UserIndex >= 0 ? (_pad.UserIndex + 1).ToString() : "unknown")}" : "none")}  ·  status: {s.Status}");
         sb.AppendLine($"Controller: {(d == null ? "none" : $"{d.Name} [{d.Vendor:X4}:{d.Product:X4}] mode {d.Mode}, gyro {d.HasGyro}")}  ·  read via {Source.Backend}  ·  virtual slot {(Source.VirtualKnown ? (Source.VirtualSlot >= 0 ? (Source.VirtualSlot + 1).ToString() : "none") : "probing")}");
+        sb.AppendLine($"Timing: {(_timerPrecise ? "precise (spin)" : "timer")}");
         if (_lastError.Length > 0) sb.AppendLine($"Last engine error: {_lastError}");
         sb.AppendLine($"Input: {s.InputHz:0}/s  ·  engine {s.LoopHz:0} Hz  ·  battery {b.Percent}% {b.State} {b.Connection}");
         sb.AppendLine($"Raw now: buttons {s.Raw.Buttons}  L {s.Raw.LeftStick}  R {s.Raw.RightStick}  LT {s.Raw.LeftTrigger:0.00} RT {s.Raw.RightTrigger:0.00}");
@@ -240,6 +241,7 @@ public sealed class HiltRuntime : IDisposable
 
     private long _probeUntil;
     private string _lastError = "";
+    private volatile bool _timerPrecise;
     private static readonly OutputPad Probe = new() { LeftTrigger = 90 / 255f, RightTrigger = 60 / 255f };
 
     /// <summary>
@@ -297,6 +299,8 @@ public sealed class HiltRuntime : IDisposable
     private void Loop()
     {
         using var timer = new HighResTimer();
+        HighResTimer.BoostThread();
+        double nextTick = 0; int slowSeconds = 0;
         Source.PreferredPath = Settings.PreferredDevicePath;
         if (!Source.Init()) { _status = "SDL3 failed to start: " + Source.LastError; Notice?.Invoke(_status); }
         EnsurePad();
@@ -391,7 +395,14 @@ public sealed class HiltRuntime : IDisposable
             }
 
             loopCount++;
-            if (now - loopT0 >= 1) { loopHz = loopCount / (now - loopT0); loopCount = 0; loopT0 = now; }
+            if (now - loopT0 >= 1)
+            {
+                loopHz = loopCount / (now - loopT0); loopCount = 0; loopT0 = now;
+                // Windows' timer is too coarse on some PCs (hidden window, power settings): switch to precise waits.
+                _timerPrecise = timer.Precise;
+                if (!timer.Precise && Settings.TickHz >= 1000 && loopHz < 800) { if (++slowSeconds >= 2) { timer.Precise = true; Notice?.Invoke("Precise timing on (Windows timer was too coarse) — engine now targets 1000 Hz"); } }
+                else slowSeconds = 0;
+            }
             if (now - lastSnap > 1.0 / 120)
             {
                 lastSnap = now;
@@ -413,7 +424,12 @@ public sealed class HiltRuntime : IDisposable
                 try { File.AppendAllText(Path.Combine(Path.GetDirectoryName(AppSettings.FilePath)!, "crash.log"), $"{DateTime.Now:s} engine: {e}\n\n"); } catch { }
             }
           }
-            if (Settings.TickHz >= 1000) timer.Wait1ms(); else Thread.Sleep(Math.Max(1, 1000 / Math.Max(60, Settings.TickHz)));
+            {
+                double period = 1.0 / Math.Clamp(Settings.TickHz, 60, 1000);
+                double t = sw.Elapsed.TotalSeconds;
+                nextTick = Math.Max(nextTick + period, t);           // don't try to "catch up" after a stall
+                timer.WaitUntil(sw, nextTick);
+            }
         }
         Engine.ReleaseAll(_sink);
         _pad?.Dispose(); _pad = null;
