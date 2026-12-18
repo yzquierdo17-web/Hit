@@ -53,9 +53,29 @@ public sealed partial class Pages
 
         _pills = new WrapPanel { Margin = new Thickness(0, -4, 0, 12) };
         _pillKey = "";
+        var hideStatus = Ui.Label("Checking HidHide…");
+        var fixBtn = Ui.Btn("Fix: hide the real controller from games", () =>
+        {
+            hideStatus.Text = "Working… (Windows may ask for permission)";
+            var res = HidHide.HideRealXInputControllers(_rt.Snapshot.OutputOn);
+            hideStatus.Text = res.Split('\n')[0];
+            _win.Notify(res.Split('\n')[0]);
+        }, primary: true);
+        var fixCard = Ui.Card(Ui.Stack(hideStatus, fixBtn,
+            Ui.Note("Games must see only Hilt's virtual controller. If they also see the real Saber, Warzone takes one input and then stops responding. " +
+                    "This hides the real one (X-input mode) and keeps Hilt's visible. Restart the game afterwards.")), "Games see the right controller?");
+        System.Threading.Tasks.Task.Run(() => { try { return HidHide.Check(); } catch { return null; } }).ContinueWith(t => _win.Dispatcher.InvokeAsync(() =>
+        {
+            var st = t.Result;
+            if (st == null) { hideStatus.Text = "Couldn't check HidHide."; return; }
+            hideStatus.Text = st.Good ? "✔ Games see only Hilt's controller." : (st.Installed ? "⚠ " + st.Summary : "⚠ HidHide isn't installed — games will see two controllers. Setup → Get HidHide.");
+            hideStatus.Foreground = st.Good ? Ui.Good : Ui.Warn;
+        }));
+
         return Scroll(Ui.Stack(
             Ui.H1("Saber Plus"),
             _pills,
+            fixCard,
             LiveView,
             Wrap(
                 Ui.Card(Ui.Stack(DeviceText, AdviceText, Ui.Labeled("Controller", devices), BatteryText,
