@@ -6,6 +6,9 @@ on:
     tags: [ 'v*' ]
   pull_request:
   workflow_dispatch:
+  # Publishing a release on GitHub (Releases → Draft a new release) builds it and attaches the installer + zip.
+  release:
+    types: [ published ]
 
 permissions:
   contents: write
