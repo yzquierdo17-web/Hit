@@ -185,7 +185,7 @@ public sealed partial class Pages
     // ===================================================================== PROFILES
     public UIElement Profiles()
     {
-        var list = new ListBox { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Stretch, Height = 360, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line };
+        var list = new ListBox { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, Width = 520, Height = 360, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line };
         foreach (var p in _rt.Store.Profiles) list.Items.Add(p.Name + (p == _rt.Active ? "   ● active" : "") + (p.Name == _win.EditingOf ? "   ✎" : ""));
         list.SelectedIndex = _rt.Store.Profiles.FindIndex(p => p.Name == _win.EditingOf);
         Profile? Sel() => list.SelectedIndex >= 0 ? _rt.Store.Profiles[list.SelectedIndex] : null;
@@ -281,7 +281,7 @@ public sealed partial class Pages
     public UIElement ButtonsPage()
     {
         var editorHost = new ContentControl();
-        var list = new ListBox { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Stretch, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line, Height = 520 };
+        var list = new ListBox { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, Width = 520, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line, Height = 520 };
         var srcs = Buttons.Physical.ToList();
         Dictionary<Btn, ButtonMap> CurrentMap()
         {
@@ -582,7 +582,7 @@ public sealed partial class Pages
     // ===================================================================== MACROS
     public UIElement Macros()
     {
-        var list = new ListBox { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Stretch, Height = 300, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line };
+        var list = new ListBox { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, Width = 520, Height = 300, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line };
         var host = new ContentControl();
         void Fill() { list.Items.Clear(); foreach (var m in P.Macros) list.Items.Add(m.Name); }
         void Show(Macro m)
