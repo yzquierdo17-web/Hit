@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hilt community profiles</title>
+<style>
+  :root{--bg:#0E0F15;--panel:#171824;--panel2:#20212F;--line:#2E2F45;--text:#ECECF5;--dim:#8E90AA;--saber:linear-gradient(135deg,#9B5CFF,#5B8CFF 55%,#35D0BA)}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 90% -10%,#241A45,transparent),var(--bg);color:var(--text);font-family:"Segoe UI",system-ui,sans-serif;min-height:100vh}
+  header{padding:40px 24px 16px;max-width:1100px;margin:auto}
+  h1{margin:0;font-size:48px;font-weight:900;letter-spacing:3px;background:var(--saber);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px #9B5CFF88)}
+  .sub{color:var(--dim);letter-spacing:2px;font-size:12px;margin-top:4px}
+  .blade{height:2px;background:var(--saber);margin:16px 0;box-shadow:0 0 12px #9B5CFF}
+  main{max-width:1100px;margin:auto;padding:0 24px 48px}
+  .tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+  input{flex:1;min-width:220px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px 12px;font:inherit}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  .card{background:var(--panel);border:1px solid #33264F;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+  .name{font-size:17px;font-weight:600}
+  .game{color:#35D0BA;font-size:12px}
+  .desc{color:var(--dim);font-size:13px;flex:1}
+  button{border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;color:#fff;background:var(--saber);cursor:pointer;box-shadow:0 0 14px #9B5CFF66}
+  button.copied{background:#3DDC97;box-shadow:none}
+  .how{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-top:22px;color:var(--dim);font-size:14px;line-height:1.6}
+  .how b{color:var(--text)}
+  a{color:#9B8CFF}
+</style>
+</head>
+<body>
+<header>
+  <h1>HILT</h1>
+  <div class="sub">SABER PLUS · COMMUNITY PROFILES</div>
+  <div class="blade"></div>
+</header>
+<main>
+  <div class="tools"><input id="q" placeholder="Search by name or game" aria-label="Search profiles"></div>
+  <div class="grid" id="grid"></div>
+  <div class="how">
+    <b>Use a profile:</b> tap <b>Copy code</b>, then in Hilt go to Profiles → Undo, share and compare → paste it → <b>Add profile from code</b>.
+    Or use <b>Community profiles → Load</b> right inside Hilt.<br>
+    <b>Share yours:</b> in Hilt, Profiles → Community profiles → <b>Share this profile…</b>. It copies your code and opens
+    <a href="https://github.com/yzquierdo17-web/Hit/edit/main/docs/profiles.json">profiles.json</a> so you can add it.
+  </div>
+</main>
+<script>
+const grid = document.getElementById('grid'), q = document.getElementById('q');
+let items = [];
+function render() {
+  const term = q.value.trim().toLowerCase();
+  grid.replaceChildren();
+  items.filter(p => !term || (p.name + ' ' + p.game + ' ' + p.description).toLowerCase().includes(term)).forEach(p => {
+    const card = document.createElement('div'); card.className = 'card';
+    const n = document.createElement('div'); n.className = 'name'; n.textContent = p.name;
+    const g = document.createElement('div'); g.className = 'game'; g.textContent = p.game + (p.author ? ' · by ' + p.author : '');
+    const d = document.createElement('div'); d.className = 'desc'; d.textContent = p.description;
+    const b = document.createElement('button'); b.textContent = 'Copy code';
+    b.onclick = async () => {
+      try { await navigator.clipboard.writeText(p.code); b.textContent = 'Copied'; b.classList.add('copied'); setTimeout(() => { b.textContent = 'Copy code'; b.classList.remove('copied'); }, 1500); }
+      catch { prompt('Copy this code:', p.code); }
+    };
+    card.append(n, g, d, b); grid.append(card);
+  });
+}
+fetch('profiles.json', { cache: 'no-store' }).then(r => r.json()).then(j => { items = j.filter(p => typeof p.code === 'string' && p.code.startsWith('HILT1:')); render(); })
+  .catch(() => { grid.textContent = 'Couldn\'t load profiles.json.'; });
+q.addEventListener('input', render);
+</script>
+</body>
+</html>

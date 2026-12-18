@@ -488,5 +488,34 @@ T("stream overlay: local page + state, phone API stays off", () =>
     Directory.Delete(dir, true);
 });
 
+Console.WriteLine("v1.5");
+T("weapon presets scale the right stick and cycle", () =>
+{
+    var p = new Profile { RightStick = { InnerDeadzone = 0, OuterDeadzone = 0 } };
+    p.Map[Btn.M1] = new ButtonMap { Tap = new ActionBinding { Kind = ActionKind.WeaponNext } };
+    var (e, s) = Make(p);
+    e.Update(Pad(rx: 0.5f), 0, s); Eq(s.Pad.RightStick.X, 0.5f);
+    for (int i = 0; i < 4; i++) { e.Update(Pad(Btn.M1, rx: 0.5f), 0.01 + i * 0.02, s); e.Update(Pad(rx: 0.5f), 0.02 + i * 0.02, s); }
+    True(e.ActiveWeapon!.Name == "Sniper", e.ActiveWeapon.Name);
+    Eq(s.Pad.RightStick.X, MathF.Pow(0.5f, 1.35f) * 0.6f, 0.002f);
+    e.StepWeapon(-3); True(e.ActiveWeapon!.Name == "SMG", e.ActiveWeapon.Name);
+    True(ProfileStore.Deserialize(ProfileStore.Serialize(p))!.Weapons.Count == 6, "saved");
+});
+T("haptic shots: pulse on pull, then at repeat rate, stop on release", () =>
+{
+    var h = new HapticShots(); var st = new HapticShotSettings { Enabled = true, RepeatHz = 10 };
+    int n = 0; for (int i = 0; i <= 1000; i++) if (h.Step(st, i < 500 ? 1f : 0f, i * 0.001)) n++;
+    True(n == 5, $"{n}");
+    st.RepeatHz = 0; var h2 = new HapticShots(); n = 0; for (int i = 0; i <= 1000; i++) if (h2.Step(st, 1f, i * 0.001)) n++;
+    True(n == 1, $"single {n}");
+    st.Enabled = false; True(!new HapticShots().Step(st, 1f, 0), "off");
+});
+T("community feed parses and drops bad codes", () =>
+{
+    var good = ShareCode.Encode(AimAssist.CompetitivePreset());
+    var json = "[{\"name\":\"A\",\"code\":\"" + good + "\"},{\"name\":\"B\",\"code\":\"HILT1:broken\"}]";
+    var list = Community.Parse(json); True(list.Count == 1 && list[0].Name == "A", $"{list.Count}");
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

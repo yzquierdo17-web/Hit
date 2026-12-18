@@ -176,7 +176,8 @@ public sealed partial class Pages
                     Ui.Slider("Red", () => P.Light.R, v => P.Light.R = (byte)v, 0, 255, 1, "0"),
                     Ui.Slider("Green", () => P.Light.G, v => P.Light.G = (byte)v, 0, 255, 1, "0"),
                     Ui.Slider("Blue", () => P.Light.B, v => P.Light.B = (byte)v, 0, 255, 1, "0")), $"Editing: {P.Name}"),
-                Ui.Card(ProfileTools(), "Undo, share and compare"))));
+                Ui.Card(ProfileTools(), "Undo, share and compare"),
+                CommunityCard())));
     }
 
     private string Unique(string baseName) { var n = baseName; int i = 2; while (_rt.Store.Profiles.Any(p => p.Name == n)) n = $"{baseName} {i++}"; return n; }
@@ -341,6 +342,7 @@ public sealed partial class Pages
             ActionKind.ProfileNext => "Next profile", ActionKind.ProfilePrev => "Previous profile", ActionKind.GyroToggle => "Gyro on/off",
             ActionKind.GyroCalibrate => "Gyro calibrate (hold still)", ActionKind.TurboToggle => "Turbo on/off", ActionKind.Overlay => "Quick menu (hold)",
             ActionKind.PrecisionToggle => "Sniper mode toggle", ActionKind.PrecisionHold => "Sniper mode (hold)",
+            ActionKind.WeaponNext => "Next weapon", ActionKind.WeaponPrev => "Previous weapon",
             _ => Ui.Spaced(k.ToString()),
         }).ToList();
         var kind = Ui.Combo(kindNames, kinds.IndexOf(a.Kind), i => { a.Kind = kinds[i]; Fill(); refresh(); Ui.Changed?.Invoke(); });
@@ -357,7 +359,7 @@ public sealed partial class Pages
             Ui.Note("The Saber Plus JS13 Pro TMR sticks barely drift, so you can run a much smaller deadzone than stock. Use the Tester page to measure yours and auto-calibrate. " +
                     "For CoD, set the in-game deadzone to 0 so Hilt's settings are the only ones applied."),
             Ui.Card(AimAssistCard(), "Aim assist (Warzone / CoD)"),
-            Wrap(StickCard("Left stick", P.LeftStick, true), StickCard("Right stick", P.RightStick, false), AimCard(), SniperCard())));
+            Wrap(StickCard("Left stick", P.LeftStick, true), StickCard("Right stick", P.RightStick, false), AimCard(), SniperCard(), WeaponsCard())));
     }
 
     private UIElement StickCard(string title, StickSettings s, bool left)
@@ -424,7 +426,7 @@ public sealed partial class Pages
         return Scroll(Ui.Stack(Ui.H1("Triggers"),
             Ui.Note("The Saber Plus has a physical switch on each trigger: Hall (analog, 255 steps) or microswitch (short click). These settings work on top of the Hall mode. " +
                     "For shooters use Instant on RT; for racing leave it off and use a curve."),
-            Wrap(Card("Left trigger (LT)", P.LeftTrigger, _ltBar), Card("Right trigger (RT)", P.RightTrigger, _rtBar))));
+            Wrap(Card("Left trigger (LT)", P.LeftTrigger, _ltBar), Card("Right trigger (RT)", P.RightTrigger, _rtBar), HapticCard())));
     }
     public void TickTriggers(Snapshot s) { if (_ltBar != null) _ltBar.Value = s.Output.LeftTrigger; if (_rtBar != null) _rtBar.Value = s.Output.RightTrigger; }
 

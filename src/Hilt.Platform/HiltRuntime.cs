@@ -59,6 +59,7 @@ public sealed class HiltRuntime : IDisposable
     private readonly HashSet<string> _driftWarned = new();
     private double _lastDriftCheck;
     private bool _fgIsGame;
+    private readonly Hilt.Core.Features.HapticShots _haptic = new();
     private volatile bool _endSessionRequested;
     public void EndSessionNow() => _endSessionRequested = true;
     public QuickMenu Menu { get; } = new();
@@ -110,6 +111,7 @@ public sealed class HiltRuntime : IDisposable
             d => { var a = Engine.Profile.AimSlowdown; a.Scale = Math.Clamp(a.Scale + d * 0.05f, 0.2f, 1f); Dirty = true; }));
         Menu.Items.Add(new("Right stick sensitivity", () => $"{Engine.Profile.RightStick.Sensitivity:0.00}",
             d => { var r = Engine.Profile.RightStick; r.Sensitivity = Math.Clamp(r.Sensitivity + d * 0.05f, 0.3f, 2.5f); Dirty = true; }));
+        Menu.Items.Add(new("Weapon", () => Engine.ActiveWeapon is { } w ? $"{w.Name} ({w.Scale * 100:0}% speed)" : "—", d => Engine.StepWeapon(d)));
         Menu.Items.Add(new("Sniper mode", () => Engine.PrecisionOn ? $"on ({Engine.Profile.Precision.Scale * 100:0}% speed)" : "off",
             _ => Engine.PrecisionOn = !Engine.PrecisionOn));
         Menu.Items.Add(new("Turbo", () => Engine.TurboEnabled ? "on" : "off", _ => Engine.TurboEnabled = !Engine.TurboEnabled));
@@ -299,6 +301,8 @@ public sealed class HiltRuntime : IDisposable
                 if (!Source.VirtualKnown) ProbeVirtualSlot();
                 Latency.Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
                 Tracking.Add(now, raw, Engine.LastOutput);
+                var hs = Engine.Profile.HapticShots;
+                if (_haptic.Step(hs, Engine.LastOutput.RightTrigger, now)) Source.Rumble(0, hs.Strength, (uint)Math.Clamp(hs.PulseMs, 10, 120));
                 if (Settings.DriftWatch) Drift.Add(raw, now);
             }
             if (Settings.MatchReports)
@@ -395,6 +399,7 @@ public sealed class HiltRuntime : IDisposable
                 break;
             }
             case Core.Engine.EngineEvent.GyroToggled: Notice?.Invoke("Gyro toggled"); Source.Rumble(0.1f, 0.3f, 60); break;
+            case Core.Engine.EngineEvent.WeaponChanged: Notice?.Invoke($"Weapon: {Engine.ActiveWeapon?.Name}"); break;
             case Core.Engine.EngineEvent.PrecisionToggled: Notice?.Invoke(Engine.PrecisionOn ? "Sniper mode ON" : "Sniper mode OFF"); Source.Rumble(0.15f, 0.25f, 60); break;
             case Core.Engine.EngineEvent.TurboToggled: Notice?.Invoke(Engine.TurboEnabled ? "Turbo ON" : "Turbo OFF"); break;
             case Core.Engine.EngineEvent.LayerChanged: Notice?.Invoke(Engine.ActiveLayer == 0 ? "Base layer" : $"Layer {Engine.ActiveLayer}"); break;

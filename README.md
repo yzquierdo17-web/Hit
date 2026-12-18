@@ -50,6 +50,12 @@ The official Leadjoy app still handles firmware updates and the profiles stored 
 - HidHide one-click "hide the real controller" (stops double input)
 - HID lab: lists the controller's HID interfaces and records raw reports, read-only (see `docs/PROTOCOL.md`)
 
+## New in 1.5
+
+- **Per-weapon sensitivity:** AR, SMG, LMG, Marksman, Sniper and Shotgun presets, each with its own right-stick speed and curve. Switch them from the quick menu, with Ctrl+Alt+W, from a button or from the phone remote.
+- **Haptic shot feedback:** a short buzz every time you fire, repeating at your weapon's fire rate while RT is held
+- **Community profiles:** a gallery page (`docs/index.html`, served by GitHub Pages) plus browse and import inside Hilt, and a share flow that copies your code and opens the gallery file
+
 ## New in 1.4
 
 - **Auto-update:** Hilt checks GitHub releases daily. Install from Setup → Updates and it restarts itself.

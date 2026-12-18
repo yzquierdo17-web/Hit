@@ -350,7 +350,7 @@ public sealed class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     private System.Windows.Interop.HwndSource? _hwnd;
-    private static readonly (int id, uint vk)[] HotkeyMap = { (1, 0x21), (2, 0x22), (3, 0x47), (4, 0x50), (5, 0x54), (6, 0x4F), (7, 0x48), (8, 0x45) };
+    private static readonly (int id, uint vk)[] HotkeyMap = { (1, 0x21), (2, 0x22), (3, 0x47), (4, 0x50), (5, 0x54), (6, 0x4F), (7, 0x48), (8, 0x45), (9, 0x57) };
 
     public void RegisterHotkeys()
     {
@@ -381,6 +381,7 @@ public sealed class MainWindow : Window
             case 6: _rt.SetOutputEnabled(!_rt.Settings.OutputEnabled); Notify(_rt.Settings.OutputEnabled ? "Send to games OFF" : "Send to games ON"); break;
             case 7: if (IsVisible && IsActive) Hide(); else ShowMain(); break;
             case 8: _rt.EndSessionNow(); Notify("Session ended"); break;
+            case 9: _rt.Post(() => _rt.Engine.StepWeapon(1)); break;
         }
         return IntPtr.Zero;
     }
@@ -392,7 +393,7 @@ public sealed class MainWindow : Window
         var line = $"{DateTime.Now:HH:mm:ss}  {msg}";
         Notices.Add(line); if (Notices.Count > 200) Notices.RemoveAt(0);
         _pages.AddNotice(line);
-        if (msg.StartsWith("Profile:") ? _rt.Settings.ShowOverlayOnSwitch : msg.Contains("battery", StringComparison.OrdinalIgnoreCase) || msg.StartsWith("Turbo") || msg.StartsWith("Gyro") || msg.StartsWith("Sniper") || msg.StartsWith("Send to games") || msg.StartsWith("Drift") || msg.StartsWith("Match report") || msg.Contains("ayer"))
+        if (msg.StartsWith("Profile:") ? _rt.Settings.ShowOverlayOnSwitch : msg.Contains("battery", StringComparison.OrdinalIgnoreCase) || msg.StartsWith("Turbo") || msg.StartsWith("Gyro") || msg.StartsWith("Sniper") || msg.StartsWith("Weapon") || msg.StartsWith("Send to games") || msg.StartsWith("Drift") || msg.StartsWith("Match report") || msg.Contains("ayer"))
             _overlay.Flash(msg, 2);
     }
 

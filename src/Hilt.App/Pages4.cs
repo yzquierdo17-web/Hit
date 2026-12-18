@@ -233,7 +233,7 @@ public sealed partial class Pages
     private UIElement HotkeysCard() => Ui.Card(Ui.Stack(
         Ui.Check("Keyboard shortcuts (work while a game is in front)", () => _rt.Settings.HotkeysEnabled, v => { _rt.Settings.HotkeysEnabled = v; _win.MarkSettingsChanged(); _win.RegisterHotkeys(); }, app: true),
         Ui.Note("Ctrl+Alt+PageUp / PageDown — next / previous profile\nCtrl+Alt+G — gyro on/off\nCtrl+Alt+P — sniper mode\nCtrl+Alt+T — turbo on/off\n" +
-                "Ctrl+Alt+O — send to games on/off\nCtrl+Alt+H — show / hide Hilt\nCtrl+Alt+E — end session (save match report)")), "Hotkeys");
+                "Ctrl+Alt+O — send to games on/off\nCtrl+Alt+H — show / hide Hilt\nCtrl+Alt+E — end session (save match report)\nCtrl+Alt+W — next weapon")), "Hotkeys");
 
     private UIElement OverlayCard()
     {

@@ -52,6 +52,33 @@ public sealed class PrecisionSettings
     public bool AffectsGyro { get; set; } = true;
 }
 
+/// <summary>Per-weapon aim feel: right-stick speed and fine-aim curve, switched from the quick menu, a button or Ctrl+Alt+W.</summary>
+public sealed class WeaponPreset
+{
+    public string Name { get; set; } = "AR";
+    public float Scale { get; set; } = 1f;
+    public float Exponent { get; set; } = 1f;
+    public static List<WeaponPreset> Defaults() => new()
+    {
+        new() { Name = "AR", Scale = 1.00f, Exponent = 1.00f },
+        new() { Name = "SMG", Scale = 1.10f, Exponent = 0.95f },
+        new() { Name = "LMG", Scale = 0.90f, Exponent = 1.10f },
+        new() { Name = "Marksman", Scale = 0.75f, Exponent = 1.20f },
+        new() { Name = "Sniper", Scale = 0.60f, Exponent = 1.35f },
+        new() { Name = "Shotgun", Scale = 1.15f, Exponent = 0.90f },
+    };
+}
+
+/// <summary>Short rumble pulses when you fire, so you feel each shot even with in-game vibration off.</summary>
+public sealed class HapticShotSettings
+{
+    public bool Enabled { get; set; }
+    public float Strength { get; set; } = 0.35f;
+    /// <summary>Pulses per second while RT is held (0 = one pulse per pull). Roughly your weapon's fire rate / 60.</summary>
+    public float RepeatHz { get; set; } = 10f;
+    public int PulseMs { get; set; } = 28;
+}
+
 /// <summary>Slows the aim stick while a button is held (usually LT = aiming down sights).</summary>
 public sealed class AimSlowdownSettings
 {
@@ -126,7 +153,7 @@ public sealed class FlickStickSettings
     public float Threshold { get; set; } = 0.9f;
 }
 
-public enum ActionKind { None, Button, Key, MouseButton, MouseWheel, Macro, Layer, LayerToggle, ProfileNext, ProfilePrev, GyroToggle, GyroCalibrate, TurboToggle, Overlay, PrecisionToggle, PrecisionHold }
+public enum ActionKind { None, Button, Key, MouseButton, MouseWheel, Macro, Layer, LayerToggle, ProfileNext, ProfilePrev, GyroToggle, GyroCalibrate, TurboToggle, Overlay, PrecisionToggle, PrecisionHold, WeaponNext, WeaponPrev }
 
 /// <summary>What a source button does. Hold/double-tap/long-press variants are supported.</summary>
 public sealed class ActionBinding
@@ -223,6 +250,8 @@ public sealed class Profile
     public FlickStickSettings FlickStick { get; set; } = new();
     public AimSlowdownSettings AimSlowdown { get; set; } = new();
     public PrecisionSettings Precision { get; set; } = new();
+    public List<WeaponPreset> Weapons { get; set; } = WeaponPreset.Defaults();
+    public HapticShotSettings HapticShots { get; set; } = new();
     /// <summary>Name of the Audio tab preset to switch to with this profile (null = leave audio alone).</summary>
     public string? AudioPreset { get; set; }
     public Dictionary<Btn, ButtonMap> Map { get; set; } = new();

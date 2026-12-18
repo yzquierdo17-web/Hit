@@ -137,7 +137,7 @@ public sealed class RemoteServer : IDisposable
             gyroAvailable = s.Device?.HasGyro ?? false,
             turbo = s.TurboOn, output = s.OutputOn, auto = _rt.Settings.AutoSwitchProfiles,
             slowdown = p.AimSlowdown.Enabled, slowdownScale = p.AimSlowdown.Scale,
-            sens = p.RightStick.Sensitivity, inputHz = Math.Round(s.InputHz), game = s.Foreground,
+            sens = p.RightStick.Sensitivity, weapon = _rt.Engine.ActiveWeapon?.Name, inputHz = Math.Round(s.InputHz), game = s.Foreground,
         });
     }
 
@@ -169,6 +169,7 @@ public sealed class RemoteServer : IDisposable
                     _rt.Post(() => { var r = _rt.Active.RightStick; r.Sensitivity = Math.Clamp(r.Sensitivity + d, 0.3f, 2.5f); _rt.Dirty = true; });
                 return "ok";
             case "rumble": _rt.TestRumble(); return "ok";
+            case "weapon": _rt.Post(() => _rt.Engine.StepWeapon(1)); return "ok";
             case "calibrate":
                 _rt.Post(() => _rt.Engine.Gyro.BeginCalibration());
                 Task.Delay(3000).ContinueWith(_ => _rt.Post(() => { _rt.Engine.Gyro.EndCalibration(); _rt.Active.Gyro.Bias = _rt.Engine.Gyro.Bias; _rt.Dirty = true; }));
@@ -242,6 +243,7 @@ button,select,input{font:inherit;color:#E8E8F0;background:#262634;border:1px sol
   <button id="gyro" onclick="act('gyro')">Gyro</button><button id="turbo" onclick="act('turbo')">Turbo</button>
   <button id="slowdown" onclick="act('slowdown')">Aim slowdown</button><button id="output" onclick="act('output')">Send to games</button>
   <button id="auto" onclick="act('auto')">Auto-switch</button><button onclick="act('rumble')">Test rumble</button>
+  <button id="weapon" onclick="act('weapon')" style="grid-column:span 2">Weapon</button>
  </div>
  <div class="card"><div class="dim">Right stick sensitivity: <span id="sens"></span></div>
   <div class="row"><button onclick="act('sens','-0.05')">−</button><button onclick="act('sens','0.05')">+</button></div>
@@ -260,7 +262,7 @@ async function poll(){if(!pin){show(false);return}try{const s=await api('/api/st
  const sel=document.getElementById('prof');if(sel.options.length!=s.profiles.length){sel.innerHTML='';s.profiles.forEach(p=>{const o=document.createElement('option');o.textContent=p;o.value=p;sel.appendChild(o)})}
  if(document.activeElement!==sel)sel.value=s.profile;
  tog('gyro',s.gyro);tog('turbo',s.turbo);tog('slowdown',s.slowdown);tog('output',s.output);tog('auto',s.auto);
- document.getElementById('sens').textContent=s.sens.toFixed(2)}catch(e){}}
+ document.getElementById('sens').textContent=s.sens.toFixed(2);document.getElementById('weapon').textContent='Weapon: '+(s.weapon||'—')}catch(e){}}
 async function act(a,v){try{const r=await api('/api/do?action='+encodeURIComponent(a)+(v!==undefined?'&value='+encodeURIComponent(v):''),{method:'POST'});
  document.getElementById('msg').textContent=r.msg&&r.msg!='ok'?r.msg:'';poll()}catch(e){}}
 poll();setInterval(poll,1500);

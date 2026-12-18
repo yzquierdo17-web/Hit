@@ -3,7 +3,7 @@ using Hilt.Core.Processing;
 
 namespace Hilt.Core.Engine;
 
-public enum EngineEvent { ProfileNext, ProfilePrev, GyroToggled, GyroCalibrateStart, GyroCalibrateEnd, TurboToggled, LayerChanged, OverlayToggle, MenuOpen, MenuClose, PrecisionToggled }
+public enum EngineEvent { ProfileNext, ProfilePrev, GyroToggled, GyroCalibrateStart, GyroCalibrateEnd, TurboToggled, LayerChanged, OverlayToggle, MenuOpen, MenuClose, PrecisionToggled, WeaponChanged }
 
 /// <summary>
 /// The heart of Hilt: raw Saber Plus state in → processed virtual pad + keyboard/mouse out.
@@ -51,6 +51,10 @@ public sealed class MappingEngine
     /// <summary>Sniper / long-range mode (toggled). Held mode is per-frame.</summary>
     public bool PrecisionOn { get; set; }
     public bool PrecisionActive { get; private set; }
+    /// <summary>Index into Profile.Weapons (per-weapon sensitivity).</summary>
+    public int WeaponIndex { get; set; }
+    public WeaponPreset? ActiveWeapon => Profile.Weapons.Count == 0 ? null : Profile.Weapons[Math.Clamp(WeaponIndex, 0, Profile.Weapons.Count - 1)];
+    public void StepWeapon(int d) { int n = Profile.Weapons.Count; if (n == 0) return; WeaponIndex = ((WeaponIndex + d) % n + n) % n; Event?.Invoke(EngineEvent.WeaponChanged); }
     public bool GyroUserEnabled { get => !_gyroOffByUser; set => _gyroOffByUser = !value; }
     private Btn _menuPrev;
     private float _slowBlend;
@@ -58,6 +62,7 @@ public sealed class MappingEngine
     public void SetProfile(Profile p)
     {
         Profile = p;
+        if (WeaponIndex >= p.Weapons.Count) WeaponIndex = 0;
         Gyro.Bias = p.Gyro.Bias.Length > 0 ? p.Gyro.Bias : Gyro.Bias;
         _ls.Reset(); _rs.Reset(); _toggledLayer = 0;
         foreach (var s in _st.Values) { s.ToggledOn = false; s.Active = null; s.PendingTap = false; }
@@ -153,6 +158,8 @@ public sealed class MappingEngine
                 case ActionKind.TurboToggle: if (edge) { TurboEnabled = !TurboEnabled; Event?.Invoke(EngineEvent.TurboToggled); } break;
                 case ActionKind.Overlay: overlayHeld = true; break;
                 case ActionKind.PrecisionHold: precisionHeld = true; break;
+                case ActionKind.WeaponNext: if (edge) StepWeapon(+1); break;
+                case ActionKind.WeaponPrev: if (edge) StepWeapon(-1); break;
                 case ActionKind.PrecisionToggle: if (edge) { PrecisionOn = !PrecisionOn; Event?.Invoke(EngineEvent.PrecisionToggled); } break;
             }
         }
@@ -217,6 +224,18 @@ public sealed class MappingEngine
             float k = 1f - (1f - slow.Scale) * _slowBlend;
             outR *= k;
             if (slow.AffectsGyro) { mouseDx = (int)MathF.Round(mouseDx * k); mouseDy = (int)MathF.Round(mouseDy * k); }
+        }
+
+        // ---------- per-weapon sensitivity ----------
+        if (ActiveWeapon is { } wpn && (wpn.Scale != 1f || wpn.Exponent != 1f))
+        {
+            float m = outR.Length;
+            if (m > 1e-5f)
+            {
+                float shaped = MathF.Pow(Math.Min(m, 1f), Math.Max(0.5f, wpn.Exponent)) * wpn.Scale;
+                outR *= Math.Min(shaped, 1f) / m;
+            }
+            mouseDx = (int)MathF.Round(mouseDx * wpn.Scale); mouseDy = (int)MathF.Round(mouseDy * wpn.Scale);
         }
 
         // ---------- precision / sniper mode ----------
