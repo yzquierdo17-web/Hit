@@ -53,8 +53,12 @@ jobs:
         shell: pwsh
         run: |
           $p = Start-Process -FilePath dist\Hilt.exe -ArgumentList '--selftest', "$pwd\selftest.txt" -Wait -PassThru
-          if (Test-Path selftest.txt) { Get-Content selftest.txt } else { Write-Host "no report written" }
-          if ($p.ExitCode -ne 0) { throw "Self-test failed (exit $($p.ExitCode))" }
+          if (-not (Test-Path selftest.txt)) { throw "Self-test wrote no report (exit $($p.ExitCode))" }
+          $r = Get-Content selftest.txt; $r
+          $pass = ($r | Where-Object { $_ -like 'PASS*' }).Count; $fail = ($r | Where-Object { $_ -like 'FAIL*' }).Count
+          Write-Host "::notice title=Self-test::$pass checks passed, $fail failed: $((($r | Where-Object { $_ -like 'PASS*' }) -replace 'PASS\s+','') -join ' | ')"
+          $r | Where-Object { $_ -like 'FAIL*' -or $_ -like 'note*' } | ForEach-Object { Write-Host "::warning title=Self-test::$_" }
+          if ($p.ExitCode -ne 0 -or $fail -gt 0 -or $pass -lt 20) { throw "Self-test failed (exit $($p.ExitCode), $fail failures, $pass passes)" }
 
       - name: Installer
         shell: pwsh
