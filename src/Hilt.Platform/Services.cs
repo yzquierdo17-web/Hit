@@ -1,0 +1,201 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using Hilt.Core.Features;
+using Microsoft.Win32;
+
+namespace Hilt.Platform;
+
+// =====================================================================================================
+// Auto-update from GitHub releases
+// =====================================================================================================
+
+public static class Updater
+{
+    public const string Repo = "yzquierdo17-web/Hit";
+    private static readonly HttpClient Http = MakeClient();
+    private static HttpClient MakeClient()
+    {
+        var h = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        h.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Hilt", "1"));
+        h.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        return h;
+    }
+
+    /// <summary>Version of Hilt.exe (set in Hilt.App.csproj).</summary>
+    public static Version Current => System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version ?? new Version(0, 0, 0);
+
+    /// <summary>Returns the latest release if it's newer than this build, else null.</summary>
+    public static async Task<Versions.Release?> CheckAsync(Version current)
+    {
+        var json = await Http.GetStringAsync($"https://api.github.com/repos/{Repo}/releases/latest");
+        var rel = Versions.ParseRelease(json);
+        return Versions.IsNewer(rel.Tag, current) ? rel : null;
+    }
+
+    /// <summary>
+    /// Downloads the release zip, then hands over to a small script that waits for Hilt to close,
+    /// copies the new files in and starts Hilt again. Returns false (with a reason) if it can't.
+    /// </summary>
+    public static async Task<(bool ok, string message)> InstallAsync(Versions.Release rel, IProgress<double>? progress = null)
+    {
+        var appDir = AppContext.BaseDirectory.TrimEnd('\\', '/');
+        if (!CanWrite(appDir))
+        {
+            if (rel.InstallerUrl != null) return await RunInstaller(rel.InstallerUrl, progress);
+            return (false, "Hilt's folder isn't writable. Download the new version from the release page.");
+        }
+        if (rel.ZipUrl == null) return rel.InstallerUrl != null ? await RunInstaller(rel.InstallerUrl, progress) : (false, "The release has no download.");
+
+        var work = Path.Combine(Path.GetTempPath(), "hilt-update-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(work);
+        var zip = Path.Combine(work, "hilt.zip");
+        await Download(rel.ZipUrl, zip, progress);
+        var extracted = Path.Combine(work, "new");
+        ZipFile.ExtractToDirectory(zip, extracted);
+        if (!File.Exists(Path.Combine(extracted, "Hilt.exe"))) return (false, "The download didn't contain Hilt.exe.");
+
+        int pid = Environment.ProcessId;
+        var script = Path.Combine(work, "update.cmd");
+        File.WriteAllText(script,
+            "@echo off\r\n" +
+            ":wait\r\n" +
+            $"tasklist /FI \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul && (timeout /t 1 /nobreak >nul & goto wait)\r\n" +
+            $"robocopy \"{extracted}\" \"{appDir}\" /E /R:5 /W:1 /NFL /NDL /NJH /NJS >nul\r\n" +
+            $"start \"\" \"{Path.Combine(appDir, "Hilt.exe")}\"\r\n", Encoding.ASCII);
+        Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
+        return (true, "Updating — Hilt will restart in a few seconds.");
+    }
+
+    private static async Task<(bool, string)> RunInstaller(string url, IProgress<double>? progress)
+    {
+        var file = Path.Combine(Path.GetTempPath(), "Hilt-setup.exe");
+        await Download(url, file, progress);
+        Process.Start(new ProcessStartInfo(file, "/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS") { UseShellExecute = true });
+        return (true, "Running the installer — Hilt will restart.");
+    }
+
+    private static async Task Download(string url, string file, IProgress<double>? progress)
+    {
+        if (!url.StartsWith("https://github.com/", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("https://objects.githubusercontent.com/", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Unexpected download location.");
+        using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+        resp.EnsureSuccessStatusCode();
+        long total = resp.Content.Headers.ContentLength ?? 0, done = 0;
+        await using var src = await resp.Content.ReadAsStreamAsync();
+        await using var dst = File.Create(file);
+        var buf = new byte[81920]; int n;
+        while ((n = await src.ReadAsync(buf)) > 0) { await dst.WriteAsync(buf.AsMemory(0, n)); done += n; if (total > 0) progress?.Report((double)done / total); }
+    }
+
+    private static bool CanWrite(string dir)
+    {
+        try { var f = Path.Combine(dir, ".hilt-write-test"); File.WriteAllText(f, "x"); File.Delete(f); return true; } catch { return false; }
+    }
+}
+
+// =====================================================================================================
+// Equalizer APO (system-wide EQ) for the Audio tab
+// =====================================================================================================
+
+public static class EqualizerApo
+{
+    public static string? ConfigDir()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+                using (var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\EqualizerAPO"))
+                    if (k?.GetValue("ConfigPath") is string cp && Directory.Exists(cp)) return cp;
+        }
+        catch { }
+        var def = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "EqualizerAPO", "config");
+        return Directory.Exists(def) ? def : null;
+    }
+
+    public static bool Installed => ConfigDir() != null;
+
+    /// <summary>Writes Hilt's preset to config\hilt.txt and makes sure config.txt includes it.</summary>
+    public static (bool ok, bool needsAccess, string message) Apply(EqPreset preset)
+    {
+        var dir = ConfigDir();
+        if (dir == null) return (false, false, "Equalizer APO isn't installed.");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "hilt.txt"), preset.ToApoConfig());
+            var main = Path.Combine(dir, "config.txt");
+            var text = File.Exists(main) ? File.ReadAllText(main) : "";
+            if (!text.Contains("Include: hilt.txt", StringComparison.OrdinalIgnoreCase))
+                File.AppendAllText(main, (text.EndsWith("\n") || text.Length == 0 ? "" : "\r\n") + "Include: hilt.txt\r\n");
+            return (true, false, $"Audio: {preset.Name}");
+        }
+        catch (UnauthorizedAccessException) { return (false, true, "Hilt needs permission to write Equalizer APO's config folder (one time)."); }
+        catch (Exception e) { return (false, false, "Couldn't write the EQ: " + e.Message); }
+    }
+
+    /// <summary>One-time: lets normal users edit the config folder (shows a Windows admin prompt).</summary>
+    public static bool GrantAccess()
+    {
+        var dir = ConfigDir(); if (dir == null) return false;
+        try
+        {
+            var p = Process.Start(new ProcessStartInfo("icacls.exe", $"\"{dir}\" /grant *S-1-5-32-545:(OI)(CI)M") { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden });
+            p?.WaitForExit(15000);
+            return p?.ExitCode == 0;
+        }
+        catch { return false; } // user said no to the prompt
+    }
+}
+
+// =====================================================================================================
+// GitHub Gist backup (token stays on this PC, encrypted for this Windows user)
+// =====================================================================================================
+
+public static class GistBackup
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DataBlob { public int Size; public IntPtr Data; }
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CryptProtectData(ref DataBlob input, string? desc, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, ref DataBlob output);
+    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool CryptUnprotectData(ref DataBlob input, IntPtr desc, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, ref DataBlob output);
+    [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr p);
+
+    private static byte[] Run(byte[] data, bool protect)
+    {
+        var inp = new DataBlob { Size = data.Length, Data = Marshal.AllocHGlobal(data.Length) };
+        Marshal.Copy(data, 0, inp.Data, data.Length);
+        var outp = new DataBlob();
+        try
+        {
+            bool ok = protect ? CryptProtectData(ref inp, "Hilt", IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, ref outp)
+                              : CryptUnprotectData(ref inp, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, ref outp);
+            if (!ok) throw new InvalidOperationException("Windows couldn't protect the token.");
+            var res = new byte[outp.Size]; Marshal.Copy(outp.Data, res, 0, outp.Size); return res;
+        }
+        finally { Marshal.FreeHGlobal(inp.Data); if (outp.Data != IntPtr.Zero) LocalFree(outp.Data); }
+    }
+
+    public static string Protect(string token) => Convert.ToBase64String(Run(Encoding.UTF8.GetBytes(token), true));
+    public static string Unprotect(string blob) => Encoding.UTF8.GetString(Run(Convert.FromBase64String(blob), false));
+
+    /// <summary>Creates (or updates) a secret gist with every profile. Returns the gist id.</summary>
+    public static async Task<string> UploadAsync(string protectedToken, string? gistId, string bundleJson)
+    {
+        using var http = new HttpClient();
+        http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Hilt", "1"));
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Unprotect(protectedToken));
+        var body = JsonSerializer.Serialize(new { description = "Hilt profiles backup", @public = false, files = new Dictionary<string, object> { ["hilt-profiles.json"] = new { content = bundleJson } } });
+        var content = new StringContent(body, Encoding.UTF8, "application/json");
+        var resp = gistId == null
+            ? await http.PostAsync("https://api.github.com/gists", content)
+            : await http.PatchAsync($"https://api.github.com/gists/{gistId}", content);
+        var text = await resp.Content.ReadAsStringAsync();
+        if (!resp.IsSuccessStatusCode) throw new InvalidOperationException($"GitHub said {(int)resp.StatusCode}. Check the token has the \"gist\" permission.");
+        using var d = JsonDocument.Parse(text);
+        return d.RootElement.GetProperty("id").GetString()!;
+    }
+}

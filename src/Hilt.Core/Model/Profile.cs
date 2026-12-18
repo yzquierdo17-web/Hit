@@ -43,6 +43,15 @@ public sealed class StickSettings
     public float RampStart { get; set; } = 0.45f;
 }
 
+/// <summary>Sniper / long-range mode: slower right stick with a finer curve, toggled from the quick menu or a button.</summary>
+public sealed class PrecisionSettings
+{
+    public float Scale { get; set; } = 0.6f;
+    /// <summary>Extra curve on top (1 = none). Higher = finer near centre.</summary>
+    public float Exponent { get; set; } = 1.3f;
+    public bool AffectsGyro { get; set; } = true;
+}
+
 /// <summary>Slows the aim stick while a button is held (usually LT = aiming down sights).</summary>
 public sealed class AimSlowdownSettings
 {
@@ -117,7 +126,7 @@ public sealed class FlickStickSettings
     public float Threshold { get; set; } = 0.9f;
 }
 
-public enum ActionKind { None, Button, Key, MouseButton, MouseWheel, Macro, Layer, LayerToggle, ProfileNext, ProfilePrev, GyroToggle, GyroCalibrate, TurboToggle, Overlay }
+public enum ActionKind { None, Button, Key, MouseButton, MouseWheel, Macro, Layer, LayerToggle, ProfileNext, ProfilePrev, GyroToggle, GyroCalibrate, TurboToggle, Overlay, PrecisionToggle, PrecisionHold }
 
 /// <summary>What a source button does. Hold/double-tap/long-press variants are supported.</summary>
 public sealed class ActionBinding
@@ -213,6 +222,9 @@ public sealed class Profile
     public GyroSettings Gyro { get; set; } = new();
     public FlickStickSettings FlickStick { get; set; } = new();
     public AimSlowdownSettings AimSlowdown { get; set; } = new();
+    public PrecisionSettings Precision { get; set; } = new();
+    /// <summary>Name of the Audio tab preset to switch to with this profile (null = leave audio alone).</summary>
+    public string? AudioPreset { get; set; }
     public Dictionary<Btn, ButtonMap> Map { get; set; } = new();
     public List<Layer> Layers { get; set; } = new();
     public List<Macro> Macros { get; set; } = new();

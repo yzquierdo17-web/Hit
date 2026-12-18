@@ -1,3 +1,4 @@
+using Hilt.Core.Features;
 using Hilt.Core.Diagnostics;
 using Hilt.Core.Engine;
 using Hilt.Core.Model;
@@ -409,6 +410,82 @@ T("tracking meter", () =>
     for (int i = 0; i < 100; i++)
         m.Add(i * 0.01, new PadState { LeftTrigger = 1 }, new OutputPad { RightStick = new Vec2(i % 2 == 0 ? 0.01f : 0, 0) });
     Eq((float)m.TrackingWhileAimingPercent, 50f, 0.5f); Eq(m.SmallestSent, 0.01f);
+});
+
+Console.WriteLine("v1.4");
+T("precision mode toggles and scales right stick", () =>
+{
+    var p = new Profile { RightStick = { InnerDeadzone = 0, OuterDeadzone = 0 }, Precision = { Scale = 0.5f, Exponent = 1f } };
+    p.Map[Btn.M2] = new ButtonMap { Tap = new ActionBinding { Kind = ActionKind.PrecisionToggle } };
+    var (e, s) = Make(p);
+    e.Update(Pad(rx: 1), 0, s); Eq(s.Pad.RightStick.X, 1);
+    e.Update(Pad(Btn.M2, rx: 1), 0.01, s); e.Update(Pad(rx: 1), 0.02, s); Eq(s.Pad.RightStick.X, 0.5f); True(e.PrecisionOn, "on");
+    e.Update(Pad(Btn.M2, rx: 1), 0.03, s); e.Update(Pad(rx: 1), 0.04, s); Eq(s.Pad.RightStick.X, 1); True(!e.PrecisionOn, "off");
+    True(!s.Pad.Buttons.HasFlag(Btn.RS), "M2 doesn't leak");
+});
+T("drift watch warns only when resting offset nears deadzone", () =>
+{
+    var d = new DriftWatch(); var p = new Profile { RightStick = { InnerDeadzone = 0.03f } };
+    for (int i = 0; i < 3000; i++) d.Add(new PadState { RightStick = new Vec2(0.01f, 0), LeftStick = new Vec2(0, 0.005f) }, i * 0.01);
+    True(d.HasData && d.Check(p).Count == 0, "small rest ok");
+    var d2 = new DriftWatch();
+    for (int i = 0; i < 3000; i++) d2.Add(new PadState { RightStick = new Vec2(0.028f, 0) }, i * 0.01);
+    var w = d2.Check(p); True(w.Count == 1 && w[0].StartsWith("Right"), string.Join(";", w));
+    var d3 = new DriftWatch(); // moving sticks are ignored
+    for (int i = 0; i < 3000; i++) d3.Add(new PadState { RightStick = new Vec2(0.1f * MathF.Sin(i), 0) }, i * 0.01);
+    True(!d3.HasData, "moving ignored");
+});
+T("session tracker builds a match report", () =>
+{
+    var t = new SessionTracker { GoneTimeout = 5 }; MatchReport? got = null; t.Finished += r => got = r;
+    for (int i = 0; i < 9000; i++)
+    {
+        double now = i * 0.01; bool aim = (i / 100) % 2 == 0;
+        t.Add(now, true, "cod.exe", "Comp", new PadState { LeftTrigger = aim ? 1 : 0, RightTrigger = (i % 50) < 10 ? 1 : 0 }, new OutputPad { RightStick = new Vec2(aim && i % 4 != 0 ? 0.05f : 0, 0) });
+    }
+    for (int i = 0; i < 700; i++) t.Add(90 + i * 0.01, false, null, "Comp", default, default);
+    True(got != null, "finished"); Eq((float)got!.AimPercent, 50f, 1f); Eq((float)got.TrackingPercent, 75f, 1f);
+    True(got.AdsCount == 45 && got.Shots == 180, $"{got.AdsCount} {got.Shots}"); True(got.Minutes >= 1.4, $"{got.Minutes}");
+    var path = Path.Combine(Path.GetTempPath(), "hilt-rep-" + Guid.NewGuid() + ".jsonl");
+    ReportStore.Append(got, path); ReportStore.Append(got, path); True(ReportStore.Load(path).Count == 2, "store"); File.Delete(path);
+    True(ReportStore.Coach(new[] { got }).Count > 0, "coach");
+});
+T("Equalizer APO config is valid and never clips", () =>
+{
+    var p = AudioPresets.All().First(x => x.Name.StartsWith("Warzone")); p.FootstepBoost = 2;
+    var cfg = p.ToApoConfig();
+    True(cfg.Contains("Preamp: -5.5 dB") && cfg.Contains("Filter 1: ON HP Fc 45 Hz") && cfg.Contains("ON PK Fc 3300 Hz Gain 5.0 dB Q 1.00"), cfg);
+    True(!cfg.Contains(","), "invariant culture");
+});
+T("version compare + release parse", () =>
+{
+    True(Versions.IsNewer("v1.4.0", new Version(1, 3, 0, 0)), "newer"); True(!Versions.IsNewer("v1.3.0", new Version(1, 3, 0)), "same");
+    True(!Versions.IsNewer("1.2.9", new Version(1, 3, 0)), "older"); True(Versions.Parse("v2.0.1-beta") == new Version(2, 0, 1), "suffix");
+    var r = Versions.ParseRelease("{\"tag_name\":\"v1.4.0\",\"body\":\"notes\",\"html_url\":\"https://x\",\"assets\":[{\"name\":\"Hilt-win-x64.zip\",\"browser_download_url\":\"https://z\"},{\"name\":\"Hilt-setup.exe\",\"browser_download_url\":\"https://s\"}]}");
+    True(r.ZipUrl == "https://z" && r.InstallerUrl == "https://s" && r.Tag == "v1.4.0", "release");
+});
+T("backup and restore profiles", () =>
+{
+    var dir = Path.Combine(Path.GetTempPath(), "hilt-bk-" + Guid.NewGuid()); var prof = Path.Combine(dir, "p"); var bk = Path.Combine(dir, "b");
+    var st = new ProfileStore(prof); st.Load(); int n = st.Profiles.Count;
+    var zip = Backups.Create(prof, Path.Combine(dir, "none.json"), bk);
+    foreach (var f in Directory.GetFiles(prof, "*.json")) File.Delete(f);
+    True(Backups.Restore(zip, prof) == n, "restored all"); True(Backups.Bundle(st.Profiles).Contains("Competitive"), "bundle");
+    Directory.Delete(dir, true);
+});
+
+T("stream overlay: local page + state, phone API stays off", () =>
+{
+    var dir = Path.Combine(Path.GetTempPath(), "hilt-ov-" + Guid.NewGuid());
+    var store = new ProfileStore(dir); store.Load();
+    var settings = new AppSettings { OverlayEnabled = true, RemoteEnabled = false, RemotePort = 47898 };
+    var rt = new Hilt.Platform.HiltRuntime(settings, store, _ => null);
+    using var srv = new Hilt.Platform.RemoteServer(rt); srv.Start();
+    using var http = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:47898") };
+    True(http.GetStringAsync("/overlay").Result.Contains("canvas"), "page");
+    var st = http.GetStringAsync("/overlay/state").Result; True(st.StartsWith("{\"lx\":0") && System.Text.Json.JsonDocument.Parse(st) != null, st);
+    True((int)http.GetAsync("/api/state").Result.StatusCode == 404, "remote api off");
+    Directory.Delete(dir, true);
 });
 
 Console.WriteLine($"\n{pass} passed, {fail} failed");

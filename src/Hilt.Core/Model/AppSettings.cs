@@ -33,6 +33,25 @@ public sealed class AppSettings
     public int TickHz { get; set; } = 1000;
     public bool OutputEnabled { get; set; } = true;
     public bool FirstRunDone { get; set; }
+    // v1.4
+    public bool AutoUpdateCheck { get; set; } = true;
+    public DateTime LastUpdateCheckUtc { get; set; }
+    public string? SkippedVersion { get; set; }
+    public bool OverlayEnabled { get; set; }
+    public bool HotkeysEnabled { get; set; } = true;
+    public string BackupFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Hilt Backups");
+    public bool AutoBackup { get; set; } = true;
+    public DateTime LastBackupUtc { get; set; }
+    public string? GistId { get; set; }
+    /// <summary>GitHub token, encrypted with Windows DPAPI for this user (never stored in plain text).</summary>
+    public string? GistTokenProtected { get; set; }
+    public bool DriftWatch { get; set; } = true;
+    public bool MatchReports { get; set; } = true;
+    public bool AudioEnabled { get; set; }
+    public string AudioPreset { get; set; } = "Warzone footsteps";
+    public double AudioFootstepBoost { get; set; }
+    public double AudioBassCut { get; set; }
+    public float TrainerSpeed { get; set; } = 900f;
     /// <summary>Off = edits wait for the Apply button. On = every edit goes to the controller immediately.</summary>
     public bool LiveApply { get; set; }
     /// <summary>Phone remote: a small web page on your home network (PIN protected).</summary>

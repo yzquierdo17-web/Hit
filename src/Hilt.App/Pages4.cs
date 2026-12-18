@@ -1,0 +1,394 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Hilt.Core.Features;
+using Hilt.Core.Model;
+using Hilt.Platform;
+
+namespace Hilt.App;
+
+/// <summary>v1.4: aim trainer, match reports, audio, sniper mode, updates, backups, hotkeys, stream overlay.</summary>
+public sealed partial class Pages
+{
+    // ===================================================================== AIM TRAINER
+    private TrainerView? _trainer; private TextBlock? _trainerStatus;
+
+    public UIElement TrainerPage()
+    {
+        _trainer = new TrainerView { Speed = _rt.Settings.TrainerSpeed };
+        _trainerStatus = Ui.Label("Pick a drill. Your current profile's right-stick settings are used, so you can compare profiles.");
+        var history = Ui.Note(string.Join("\n", _trainerHistory.TakeLast(8).Reverse()));
+        _trainer.Finished += r =>
+        {
+            _trainerHistory.Add($"{DateTime.Now:HH:mm}  {r}  ·  {P.Name}");
+            history.Text = string.Join("\n", _trainerHistory.TakeLast(8).Reverse());
+        };
+        return Scroll(Ui.Stack(
+            Ui.H1("Aim trainer"),
+            Ui.Note("Track the target with your right stick. Tracking scores how long you stay on it; Flicks counts how fast you snap to new targets. " +
+                    "Runs 30 seconds. It uses the same processing as in game, so try a profile change here first."),
+            Ui.Row(
+                Ui.Btn("▶  Tracking drill", () => _trainer.Start(TrainerView.Mode.Tracking), primary: true),
+                Ui.Btn("▶  Flick drill", () => _trainer.Start(TrainerView.Mode.Flick)),
+                Ui.Btn("■  Stop", () => _trainer.Stop())),
+            Ui.Slider("Crosshair speed (px/s)", () => _trainer.Speed, v => { _trainer.Speed = v; _rt.Settings.TrainerSpeed = v; _win.MarkSettingsChanged(); }, 300, 2500, 10, "0",
+                "How fast the crosshair moves at full stick. Match it roughly to how fast your in-game camera turns.", app: true),
+            _trainerStatus,
+            _trainer,
+            Ui.Card(history, "Recent results")));
+    }
+    private static readonly List<string> _trainerHistory = new();
+
+    public void TickTrainer(Snapshot s)
+    {
+        if (_trainer == null) return;
+        _trainer.Step(s.Output.RightStick);
+        if (_trainerStatus != null && _trainer.Running) _trainerStatus.Text = _trainer.LiveText;
+    }
+
+    // ===================================================================== MATCH REPORTS
+    private TextBlock? _sessionLive;
+    public UIElement ReportsPage()
+    {
+        var reports = ReportStore.Load();
+        _sessionLive = Ui.Label("");
+        var list = new StackPanel();
+        foreach (var r in reports.AsEnumerable().Reverse().Take(30))
+            list.Children.Add(new Border
+            {
+                Background = Ui.Panel2, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 0, 0, 6),
+                Child = Ui.Stack(
+                    new TextBlock { Text = $"{r.Started:ddd MMM d, h:mm tt}  ·  {r.Game}  ·  {r.Profile}", Foreground = Ui.Dim, FontSize = 11 },
+                    new TextBlock { Text = r.Summary, Foreground = Ui.Text, FontWeight = FontWeights.SemiBold },
+                    new TextBlock { Text = $"avg ADS {r.AvgAdsSeconds:0.00}s · right-stick activity while aiming {r.RightStickActivity * 100:0}% · finest movement {r.SmallestMovement * 100:0.0}%", Foreground = Ui.Dim, FontSize = 11 }),
+            });
+        if (reports.Count == 0) list.Children.Add(Ui.Note("No reports yet. Play a match with a game that has a Hilt profile (CoD is set up already) and a report appears when you stop playing."));
+        var tips = ReportStore.Coach(reports);
+        return Scroll(Ui.Stack(
+            Ui.H1("Match reports"),
+            Ui.Card(Ui.Stack(_sessionLive,
+                Ui.Row(Ui.Btn("End session now", () => { _rt.EndSessionNow(); _win.Notify("Session ended — report saved if it was over a minute"); }),
+                       Ui.Check("Record match reports", () => _rt.Settings.MatchReports, v => { _rt.Settings.MatchReports = v; _win.MarkSettingsChanged(); }, app: true))), "Now"),
+            Ui.Card(new TrendChart { Values = reports.Select(r => r.TrackingPercent).TakeLast(30).ToList() }, "Tracking while aiming, by session"),
+            Ui.Card(Ui.Stack(tips.Count == 0 ? new UIElement[] { Ui.Note("Play a few sessions for coaching tips.") } : tips.Select(t => (UIElement)Ui.Label("•  " + t)).ToArray()), "Coach"),
+            Ui.Card(list, "History"),
+            Ui.Btn("Open reports file", () => { if (File.Exists(ReportStore.FilePath)) Process.Start("explorer.exe", $"/select,\"{ReportStore.FilePath}\""); })));
+    }
+
+    public void TickReports(Snapshot s)
+    {
+        if (_sessionLive == null) return;
+        double pct = _rt.Tracking.TrackingWhileAimingPercent;
+        string trk = double.IsNaN(pct) ? "—" : pct.ToString("0") + "%";
+        _sessionLive.Text = _rt.Sessions.Active
+            ? $"● Recording session — {s.Foreground} · tracking while aiming {trk}"
+            : "Not in a game with a Hilt profile. A session starts automatically when one is in front.";
+    }
+
+    // ===================================================================== AUDIO (Equalizer APO)
+    public UIElement AudioPage()
+    {
+        var st = _rt.Settings;
+        var presets = AudioPresets.All();
+        int sel = Math.Max(0, presets.FindIndex(p => p.Name == st.AudioPreset));
+        var preview = Ui.Note(""); preview.FontFamily = new FontFamily("Consolas");
+        var status = Ui.Label("");
+        EqPreset Current() { var p = presets[Math.Clamp(sel, 0, presets.Count - 1)]; p.FootstepBoost = st.AudioFootstepBoost; p.BassCut = st.AudioBassCut; return p; }
+        void Refresh() { var p = Current(); preview.Text = p.Description + "\n\n" + p.ToApoConfig(); }
+        void ApplyNow()
+        {
+            var (ok, needs, msg) = EqualizerApo.Apply(Current());
+            if (needs && MessageBox.Show(msg + "\n\nAllow it now? Windows will ask for admin permission once.", "Hilt", MessageBoxButton.YesNo) == MessageBoxResult.Yes && EqualizerApo.GrantAccess())
+                (ok, _, msg) = EqualizerApo.Apply(Current());
+            status.Text = (ok ? "✔ " : "✖ ") + msg; status.Foreground = ok ? Ui.Good : Ui.Warn;
+            if (ok) { st.AudioEnabled = true; _win.MarkSettingsChanged(); }
+        }
+        Refresh();
+        bool installed = EqualizerApo.Installed;
+        return Scroll(Ui.Stack(
+            Ui.H1("Audio"),
+            Ui.Note("Footstep-focused EQ for your headphones/IEMs, applied system-wide through Equalizer APO (free). " +
+                    "Each Hilt profile can switch its own audio preset — CoD and Delta Force get footsteps, everything else stays normal."),
+            Ui.Card(Ui.Stack(
+                Ui.Label(installed ? "✔ Equalizer APO found" : "✖ Equalizer APO not installed"),
+                installed ? Ui.Note("In Equalizer APO's Configurator, make sure your headphones/IEM output is ticked.") : Ui.Note("Install it, tick your headphones in its Configurator, reboot, then come back."),
+                Ui.Btn("Get Equalizer APO", () => OpenUrl("https://sourceforge.net/projects/equalizerapo/"))), "Setup"),
+            Wrap(
+                Ui.Card(Ui.Stack(
+                    Ui.Labeled("Preset", Ui.Combo(presets.Select(p => p.Name).ToList(), sel, i => { sel = i; st.AudioPreset = presets[i].Name; _win.MarkSettingsChanged(); Refresh(); }, 260)),
+                    Ui.Slider("Extra footstep boost (dB)", () => (float)st.AudioFootstepBoost, v => { st.AudioFootstepBoost = v; _win.MarkSettingsChanged(); Refresh(); }, -3, 6, 0.5, "0.0", null, app: true),
+                    Ui.Slider("Extra bass cut (dB)", () => (float)st.AudioBassCut, v => { st.AudioBassCut = v; _win.MarkSettingsChanged(); Refresh(); }, 0, 9, 0.5, "0.0", "Less explosion and vehicle rumble.", app: true),
+                    Ui.Row(Ui.Btn("Apply audio", ApplyNow, primary: true),
+                           Ui.Btn("Use this preset with the profile I'm editing", () => { P.AudioPreset = presets[sel].Name; Ui.Changed?.Invoke(); _win.Notify($"\"{P.Name}\" will switch audio to {presets[sel].Name} — press Apply"); }),
+                           Ui.Btn("Turn EQ off", () => { sel = 0; st.AudioPreset = presets[0].Name; ApplyNow(); Refresh(); })),
+                    status), "Preset"),
+                Ui.Card(preview, "What gets applied"))));
+    }
+
+    // ===================================================================== SNIPER MODE (Sticks page)
+    private UIElement SniperCard()
+    {
+        var pr = P.Precision;
+        return Ui.Card(Ui.Stack(
+            Ui.Note("A slower right stick with a finer curve for snipers and long range. Toggle it from the quick menu (hold Home), Ctrl+Alt+P, " +
+                    "or put \"Sniper mode toggle\" / \"Sniper mode (hold)\" on a button."),
+            Ui.Slider("Speed in sniper mode", () => pr.Scale, v => pr.Scale = v, 0.2, 1, 0.01, "0.00"),
+            Ui.Slider("Fine-aim curve", () => pr.Exponent, v => pr.Exponent = v, 1, 2.5, 0.05, "0.00", "1 = same curve. Higher = finer control near centre."),
+            Ui.Check("Also slow gyro/mouse aim", () => pr.AffectsGyro, v => pr.AffectsGyro = v)), "Sniper / long-range mode");
+    }
+
+    // ===================================================================== SETUP EXTRAS
+    private UIElement UpdatesCard()
+    {
+        var st = _rt.Settings;
+        var status = Ui.Label($"This version: {Updater.Current.ToString(3)}");
+        var bar = new ProgressBar { Maximum = 1, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 6, 0, 6) };
+        Versions.Release? found = null;
+        var install = Ui.Btn("Install update", async () =>
+        {
+            if (found == null) return;
+            bar.Visibility = Visibility.Visible;
+            try
+            {
+                var (ok, msg) = await Updater.InstallAsync(found, new Progress<double>(v => bar.Value = v));
+                status.Text = msg;
+                if (ok) { await System.Threading.Tasks.Task.Delay(800); _win.ExitApp(); }
+            }
+            catch (Exception e) { status.Text = "Update failed: " + e.Message; }
+        }, primary: true);
+        install.Visibility = Visibility.Collapsed;
+        return Ui.Card(Ui.Stack(status, bar,
+            Ui.Row(Ui.Btn("Check for updates", async () =>
+            {
+                status.Text = "Checking…";
+                try
+                {
+                    found = await Updater.CheckAsync(Updater.Current);
+                    st.LastUpdateCheckUtc = DateTime.UtcNow; _win.MarkSettingsChanged();
+                    status.Text = found == null ? $"You're up to date ({Updater.Current.ToString(3)})." : $"New version {found.Tag} available.";
+                    install.Visibility = found == null ? Visibility.Collapsed : Visibility.Visible;
+                }
+                catch (Exception e) { status.Text = "Couldn't check: " + e.Message; }
+            }), install),
+            Ui.Check("Check automatically every day", () => st.AutoUpdateCheck, v => { st.AutoUpdateCheck = v; _win.MarkSettingsChanged(); }, app: true)), "Updates");
+    }
+
+    private UIElement BackupCard()
+    {
+        var st = _rt.Settings;
+        var status = Ui.Note(st.LastBackupUtc == default ? "No backup yet." : $"Last backup: {st.LastBackupUtc.ToLocalTime():g}");
+        var folder = Ui.Input(st.BackupFolder, t => { if (t.Trim().Length > 0) { st.BackupFolder = t.Trim(); _win.MarkSettingsChanged(); } }, 380, app: true);
+        var tokenBox = new PasswordBox { Width = 300, Background = Ui.Panel2, Foreground = Ui.Text, BorderBrush = Ui.Line, Padding = new Thickness(6, 4, 6, 4) };
+        return Ui.Card(Ui.Stack(
+            Ui.Note("Every profile and your settings, zipped. Point the folder at OneDrive and it's in the cloud automatically. Keeps the last 20."),
+            Ui.Labeled("Backup folder", folder),
+            Ui.Row(
+                Ui.Btn("Use my OneDrive", () =>
+                {
+                    var od = Environment.GetEnvironmentVariable("OneDrive");
+                    if (string.IsNullOrEmpty(od)) { _win.Notify("OneDrive isn't set up on this PC"); return; }
+                    st.BackupFolder = Path.Combine(od, "Hilt Backups"); folder.Text = st.BackupFolder; _win.MarkSettingsChanged();
+                }),
+                Ui.Btn("Back up now", () => { status.Text = _win.BackupNow(); }, primary: true),
+                Ui.Btn("Restore…", () =>
+                {
+                    var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Hilt backup|Hilt-backup-*.zip", InitialDirectory = Directory.Exists(st.BackupFolder) ? st.BackupFolder : null };
+                    if (dlg.ShowDialog() != true || !_win.ConfirmLeaveEdits()) return;
+                    int n = Backups.Restore(dlg.FileName, _rt.Store.Folder);
+                    _rt.Store.Load(); _win.BeginEdit(_rt.Store.Profiles.FirstOrDefault(p => p.Name == _rt.Active.Name) ?? _rt.Store.Profiles[0]); _win.Rebuild();
+                    _win.Notify($"Restored {n} profiles");
+                })),
+            Ui.Check("Back up automatically (daily, and after you Apply changes)", () => st.AutoBackup, v => { st.AutoBackup = v; _win.MarkSettingsChanged(); }, app: true),
+            status,
+            Ui.H2("GitHub backup (optional)"),
+            Ui.Note("Saves all profiles to a secret GitHub Gist. Create a token at github.com → Settings → Developer settings → Personal access tokens with only the \"gist\" permission, then paste it here. " +
+                    "Hilt encrypts it for your Windows account; it never leaves this PC except to talk to GitHub."),
+            Ui.Labeled("GitHub token", tokenBox),
+            Ui.Row(
+                Ui.Btn("Save token", () =>
+                {
+                    if (tokenBox.Password.Trim().Length < 20) { _win.Notify("That doesn't look like a GitHub token"); return; }
+                    st.GistTokenProtected = GistBackup.Protect(tokenBox.Password.Trim()); tokenBox.Clear(); _win.MarkSettingsChanged(); _win.Notify("Token saved (encrypted)");
+                }),
+                Ui.Btn("Back up to GitHub", async () =>
+                {
+                    if (st.GistTokenProtected == null) { _win.Notify("Save a token first"); return; }
+                    try
+                    {
+                        st.GistId = await GistBackup.UploadAsync(st.GistTokenProtected, st.GistId, Backups.Bundle(_rt.Store.Profiles));
+                        _win.MarkSettingsChanged(); _win.Notify("Backed up to GitHub");
+                    }
+                    catch (Exception e) { _win.Notify("GitHub backup failed: " + e.Message); }
+                }),
+                Ui.Btn("Open gist", () => { if (st.GistId != null) OpenUrl($"https://gist.github.com/{st.GistId}"); }),
+                Ui.Btn("Forget token", () => { st.GistTokenProtected = null; _win.MarkSettingsChanged(); _win.Notify("Token removed"); }))), "Backup");
+    }
+
+    private UIElement HotkeysCard() => Ui.Card(Ui.Stack(
+        Ui.Check("Keyboard shortcuts (work while a game is in front)", () => _rt.Settings.HotkeysEnabled, v => { _rt.Settings.HotkeysEnabled = v; _win.MarkSettingsChanged(); _win.RegisterHotkeys(); }, app: true),
+        Ui.Note("Ctrl+Alt+PageUp / PageDown — next / previous profile\nCtrl+Alt+G — gyro on/off\nCtrl+Alt+P — sniper mode\nCtrl+Alt+T — turbo on/off\n" +
+                "Ctrl+Alt+O — send to games on/off\nCtrl+Alt+H — show / hide Hilt\nCtrl+Alt+E — end session (save match report)")), "Hotkeys");
+
+    private UIElement OverlayCard()
+    {
+        var st = _rt.Settings;
+        var url = Ui.Label(st.OverlayEnabled ? $"http://127.0.0.1:{st.RemotePort}/overlay" : "Off");
+        return Ui.Card(Ui.Stack(
+            Ui.Note("Show your controller inputs on stream. In OBS: Sources → + → Browser → paste the address → width 420, height 170. Background is transparent. Only works on this PC."),
+            Ui.Check("Enable stream overlay", () => st.OverlayEnabled, v =>
+            {
+                st.OverlayEnabled = v; st.Save(); _rt.StartRemote();
+                url.Text = v ? $"http://127.0.0.1:{st.RemotePort}/overlay" : "Off";
+            }, app: true),
+            url,
+            Ui.Row(Ui.Btn("Copy address", () => Clipboard.SetText($"http://127.0.0.1:{st.RemotePort}/overlay")),
+                   Ui.Btn("Preview in browser", () => OpenUrl($"http://127.0.0.1:{st.RemotePort}/overlay")))), "Stream overlay");
+    }
+
+    private UIElement DriftCard()
+    {
+        var st = _rt.Settings;
+        var text = Ui.Note("");
+        void Fill()
+        {
+            var d = _rt.Drift;
+            text.Text = !d.HasData ? "Learning where your sticks rest… (needs a few minutes with the controller untouched)"
+                : $"Left rests at {d.RestLeft}  ·  Right rests at {d.RestRight}\n" +
+                  (d.Check(_rt.Active) is { Count: > 0 } w ? string.Join("\n", w) : "✔ No drift creeping toward your deadzones.");
+        }
+        Fill();
+        return Ui.Card(Ui.Stack(
+            Ui.Check("Watch for stick drift in the background", () => st.DriftWatch, v => { st.DriftWatch = v; _win.MarkSettingsChanged(); }, app: true),
+            text, Ui.Btn("Refresh", Fill)), "Drift watch");
+    }
+}
+
+/// <summary>Simple aim trainer: a moving or jumping target and a crosshair driven by the processed right stick.</summary>
+public sealed class TrainerView : FrameworkElement
+{
+    public enum Mode { Tracking, Flick }
+    public float Speed { get; set; } = 900;
+    public bool Running { get; private set; }
+    public string LiveText { get; private set; } = "";
+    public event Action<string>? Finished;
+
+    private Mode _mode; private Point _cross, _target; private Vector _tv;
+    private DateTime _start, _last; private double _onTime, _distSum; private int _samples, _hits; private double _holdOn;
+    private readonly Random _rng = new();
+    private readonly List<double> _flickTimes = new(); private DateTime _targetShown;
+    private const double Duration = 30, TargetR = 26;
+
+    public TrainerView() { Height = 420; MinWidth = 700; Margin = new Thickness(0, 8, 14, 14); }
+
+    public void Start(Mode m)
+    {
+        _mode = m; Running = true; _start = _last = DateTime.Now; _onTime = _distSum = 0; _samples = _hits = 0; _holdOn = 0; _flickTimes.Clear();
+        double w = Math.Max(400, ActualWidth), h = Height;
+        _cross = new Point(w / 2, h / 2); _target = new Point(w * 0.7, h * 0.4);
+        _tv = new Vector(160, 90); _targetShown = DateTime.Now;
+        InvalidateVisual();
+    }
+
+    public void Stop() { if (Running) Finish(); }
+
+    public void Step(Vec2 stick)
+    {
+        if (!Running) { InvalidateVisual(); return; }
+        var now = DateTime.Now; double dt = Math.Clamp((now - _last).TotalSeconds, 0, 0.05); _last = now;
+        double w = Math.Max(400, ActualWidth), h = Height;
+        _cross = new Point(Math.Clamp(_cross.X + stick.X * Speed * dt, 0, w), Math.Clamp(_cross.Y - stick.Y * Speed * dt, 0, h));
+        double d = (_cross - _target).Length;
+        if (_mode == Mode.Tracking)
+        {
+            // Smooth wandering target with occasional direction changes, like a strafing enemy.
+            if (_rng.NextDouble() < dt * 0.9) _tv = new Vector(_rng.Next(-260, 260), _rng.Next(-140, 140));
+            _target += _tv * dt;
+            if (_target.X < 40 || _target.X > w - 40) { _tv.X = -_tv.X; _target.X = Math.Clamp(_target.X, 40, w - 40); }
+            if (_target.Y < 40 || _target.Y > h - 40) { _tv.Y = -_tv.Y; _target.Y = Math.Clamp(_target.Y, 40, h - 40); }
+            _samples++; _distSum += d; if (d <= TargetR) _onTime += dt;
+            double elapsed = (now - _start).TotalSeconds;
+            double onPct = elapsed > 0 ? _onTime / elapsed * 100 : 0;
+            LiveText = $"On target {onPct:0}%  ·  {Duration - elapsed:0}s left";
+        }
+        else
+        {
+            if (d <= TargetR) { _holdOn += dt; if (_holdOn >= 0.2) { _hits++; _flickTimes.Add((now - _targetShown).TotalSeconds); NewFlickTarget(w, h); } }
+            else _holdOn = 0;
+            LiveText = $"Hits {_hits}  ·  avg {(_flickTimes.Count > 0 ? _flickTimes.Average() : 0):0.00}s  ·  {Duration - (now - _start).TotalSeconds:0}s left";
+        }
+        if ((now - _start).TotalSeconds >= Duration) Finish();
+        InvalidateVisual();
+    }
+
+    private void NewFlickTarget(double w, double h)
+    {
+        _holdOn = 0; _targetShown = DateTime.Now;
+        _target = new Point(_rng.Next(60, (int)w - 60), _rng.Next(60, (int)h - 60));
+    }
+
+    private void Finish()
+    {
+        Running = false;
+        double secs = Math.Max(0.1, (DateTime.Now - _start).TotalSeconds);
+        var r = _mode == Mode.Tracking
+            ? $"Tracking: {_onTime / secs * 100:0}% on target, avg miss {(_samples > 0 ? _distSum / _samples : 0):0} px"
+            : $"Flicks: {_hits} hits, avg {(_flickTimes.Count > 0 ? _flickTimes.Average() : 0):0.00}s to target";
+        LiveText = r; Finished?.Invoke(r); InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double w = ActualWidth, h = Height;
+        var bg = new LinearGradientBrush(Color.FromRgb(0x14, 0x12, 0x26), Color.FromRgb(0x0E, 0x16, 0x1E), 45);
+        dc.DrawRoundedRectangle(bg, new Pen(Ui.Saber, 1.5), new Rect(0, 0, w, h), 16, 16);
+        var grid = new Pen(new SolidColorBrush(Color.FromArgb(0x22, 0x9B, 0x5C, 0xFF)), 1);
+        for (double x = 40; x < w; x += 40) dc.DrawLine(grid, new Point(x, 0), new Point(x, h));
+        for (double y = 40; y < h; y += 40) dc.DrawLine(grid, new Point(0, y), new Point(w, y));
+        if (!Running && _samples == 0 && _hits == 0)
+        {
+            ControllerView.Text(dc, "Press a drill to start", new Point(w / 2, h / 2), 16, Ui.Dim, center: true);
+            return;
+        }
+        bool on = (_cross - _target).Length <= TargetR;
+        dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0x5C, 0x7A)), null, _target, TargetR + 10, TargetR + 10);
+        dc.DrawEllipse(new SolidColorBrush(on ? Color.FromRgb(0x3D, 0xDC, 0x97) : Color.FromRgb(0xFF, 0x5C, 0x7A)), new Pen(Brushes.White, 2), _target, TargetR, TargetR);
+        var cp = new Pen(Brushes.White, 2);
+        dc.DrawLine(cp, new Point(_cross.X - 12, _cross.Y), new Point(_cross.X - 4, _cross.Y));
+        dc.DrawLine(cp, new Point(_cross.X + 4, _cross.Y), new Point(_cross.X + 12, _cross.Y));
+        dc.DrawLine(cp, new Point(_cross.X, _cross.Y - 12), new Point(_cross.X, _cross.Y - 4));
+        dc.DrawLine(cp, new Point(_cross.X, _cross.Y + 4), new Point(_cross.X, _cross.Y + 12));
+        ControllerView.Text(dc, LiveText, new Point(16, 18), 13, Ui.Text);
+    }
+}
+
+/// <summary>Line chart of a value per session (0–100).</summary>
+public sealed class TrendChart : FrameworkElement
+{
+    public List<double> Values { get; set; } = new();
+    public TrendChart() { Height = 170; MinWidth = 640; }
+    protected override void OnRender(DrawingContext dc)
+    {
+        double w = ActualWidth, h = Height, pad = 30;
+        dc.DrawRoundedRectangle(Ui.Panel2, null, new Rect(0, 0, w, h), 10, 10);
+        foreach (var g in new[] { 25, 50, 75 })
+        {
+            double y = h - pad - g / 100.0 * (h - 2 * pad);
+            dc.DrawLine(new Pen(Ui.Line, 1), new Point(pad, y), new Point(w - 10, y));
+            ControllerView.Text(dc, g + "%", new Point(4, y), 10, Ui.Dim);
+        }
+        if (Values.Count == 0) { ControllerView.Text(dc, "No sessions yet", new Point(w / 2, h / 2), 13, Ui.Dim, center: true); return; }
+        Point P(int i) => new(pad + (Values.Count == 1 ? 0.5 : (double)i / (Values.Count - 1)) * (w - pad - 20), h - pad - Math.Clamp(Values[i], 0, 100) / 100 * (h - 2 * pad));
+        var geo = new StreamGeometry();
+        using (var c = geo.Open()) { c.BeginFigure(P(0), false, false); for (int i = 1; i < Values.Count; i++) c.LineTo(P(i), true, true); }
+        geo.Freeze();
+        dc.DrawGeometry(null, new Pen(Ui.Saber, 3) { LineJoin = PenLineJoin.Round }, geo);
+        for (int i = 0; i < Values.Count; i++) dc.DrawEllipse(Brushes.White, new Pen(Ui.Accent, 2), P(i), 4, 4);
+        ControllerView.Text(dc, $"{Values[^1]:0}%", new Point(P(Values.Count - 1).X - 10, P(Values.Count - 1).Y - 14), 12, Ui.Text);
+    }
+}

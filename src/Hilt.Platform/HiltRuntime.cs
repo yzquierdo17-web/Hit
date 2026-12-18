@@ -52,6 +52,15 @@ public sealed class HiltRuntime : IDisposable
     public ButtonTester Tester { get; } = new();
     public LatencyMeter Latency { get; } = new();
     public TrackingMeter Tracking { get; } = new();
+    public Hilt.Core.Features.DriftWatch Drift { get; } = new();
+    public Hilt.Core.Features.SessionTracker Sessions { get; } = new();
+    /// <summary>Raised (engine thread) when a play session ends with a report.</summary>
+    public event Action<Hilt.Core.Features.MatchReport>? Report;
+    private readonly HashSet<string> _driftWarned = new();
+    private double _lastDriftCheck;
+    private bool _fgIsGame;
+    private volatile bool _endSessionRequested;
+    public void EndSessionNow() => _endSessionRequested = true;
     public QuickMenu Menu { get; } = new();
     /// <summary>Set to a new recording to capture raw input; null when not recording.</summary>
     public InputRecording? Recording { get; set; }
@@ -73,6 +82,12 @@ public sealed class HiltRuntime : IDisposable
         _snap = new Snapshot(default, default, default, default, false, 0, true, "", null, null, 0, 0, false, false, "");
         Engine.Event += OnEngineEvent;
         Engine.MenuNavigate += n => Menu.Navigate(n);
+        Sessions.Finished += r =>
+        {
+            try { Hilt.Core.Features.ReportStore.Append(r); } catch { }
+            Notice?.Invoke($"Match report: {r.Summary}");
+            Report?.Invoke(r);
+        };
         BuildMenu();
         var first = Store.Profiles.FirstOrDefault(p => p.Name == Settings.LastProfile) ?? Store.Profiles.FirstOrDefault() ?? Presets.Default();
         Engine.SetProfile(first);
@@ -95,6 +110,8 @@ public sealed class HiltRuntime : IDisposable
             d => { var a = Engine.Profile.AimSlowdown; a.Scale = Math.Clamp(a.Scale + d * 0.05f, 0.2f, 1f); Dirty = true; }));
         Menu.Items.Add(new("Right stick sensitivity", () => $"{Engine.Profile.RightStick.Sensitivity:0.00}",
             d => { var r = Engine.Profile.RightStick; r.Sensitivity = Math.Clamp(r.Sensitivity + d * 0.05f, 0.3f, 2.5f); Dirty = true; }));
+        Menu.Items.Add(new("Sniper mode", () => Engine.PrecisionOn ? $"on ({Engine.Profile.Precision.Scale * 100:0}% speed)" : "off",
+            _ => Engine.PrecisionOn = !Engine.PrecisionOn));
         Menu.Items.Add(new("Turbo", () => Engine.TurboEnabled ? "on" : "off", _ => Engine.TurboEnabled = !Engine.TurboEnabled));
         Menu.Items.Add(new("Rumble", () => $"{Engine.Profile.Rumble.Strength * 100:0}%",
             d => { var r = Engine.Profile.Rumble; r.Strength = Math.Clamp(r.Strength + d * 0.1f, 0f, 2f); Dirty = true; Source.Rumble(0.5f * r.Strength, 0.5f * r.Strength, 150); }));
@@ -108,8 +125,13 @@ public sealed class HiltRuntime : IDisposable
     public void StartRemote()
     {
         Remote?.Dispose(); Remote = null;
-        if (!Settings.RemoteEnabled) return;
-        try { Remote = new RemoteServer(this); Remote.Start(); Notice?.Invoke($"Phone remote on {Remote.Url}"); }
+        if (!Settings.RemoteEnabled && !Settings.OverlayEnabled) return;
+        try
+        {
+            Remote = new RemoteServer(this); Remote.Start();
+            if (Settings.RemoteEnabled) Notice?.Invoke($"Phone remote on {Remote.Url}");
+            if (Settings.OverlayEnabled) Notice?.Invoke($"Stream overlay: {Remote.OverlayUrl}");
+        }
         catch (Exception e) { Notice?.Invoke("Phone remote couldn't start: " + e.Message); Remote = null; }
     }
 
@@ -277,6 +299,18 @@ public sealed class HiltRuntime : IDisposable
                 if (!Source.VirtualKnown) ProbeVirtualSlot();
                 Latency.Add(Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
                 Tracking.Add(now, raw, Engine.LastOutput);
+                if (Settings.DriftWatch) Drift.Add(raw, now);
+            }
+            if (Settings.MatchReports)
+            {
+                Sessions.Add(now, _fgIsGame && ok, fg, Engine.Profile.Name, raw, Engine.LastOutput);
+            }
+            if (_endSessionRequested) { _endSessionRequested = false; Sessions.End(); }
+            if (Settings.DriftWatch && now - _lastDriftCheck > 60)
+            {
+                _lastDriftCheck = now;
+                foreach (var w in Drift.Check(Engine.Profile))
+                    if (_driftWarned.Add(w[..Math.Min(20, w.Length)] + Engine.Profile.Name)) Notice?.Invoke("Drift watch: " + w);
             }
 
             if (_rumbleDirty)
@@ -300,6 +334,7 @@ public sealed class HiltRuntime : IDisposable
                 lastFg = now;
                 fg = Foreground.ProcessName();
                 _lastFg = fg;
+                _fgIsGame = fg != null && Store.ForProcess(fg) != null;
                 if (_manualFg != null && fg != _manualFg && fg != null && !fg.Equals("Hilt.exe", StringComparison.OrdinalIgnoreCase)) _manualFg = null;
                 if (_manualFg == null && Settings.AutoSwitchProfiles && fg != null && !fg.Equals("Hilt.exe", StringComparison.OrdinalIgnoreCase))
                 {
@@ -360,6 +395,7 @@ public sealed class HiltRuntime : IDisposable
                 break;
             }
             case Core.Engine.EngineEvent.GyroToggled: Notice?.Invoke("Gyro toggled"); Source.Rumble(0.1f, 0.3f, 60); break;
+            case Core.Engine.EngineEvent.PrecisionToggled: Notice?.Invoke(Engine.PrecisionOn ? "Sniper mode ON" : "Sniper mode OFF"); Source.Rumble(0.15f, 0.25f, 60); break;
             case Core.Engine.EngineEvent.TurboToggled: Notice?.Invoke(Engine.TurboEnabled ? "Turbo ON" : "Turbo OFF"); break;
             case Core.Engine.EngineEvent.LayerChanged: Notice?.Invoke(Engine.ActiveLayer == 0 ? "Base layer" : $"Layer {Engine.ActiveLayer}"); break;
             case Core.Engine.EngineEvent.GyroCalibrateEnd:

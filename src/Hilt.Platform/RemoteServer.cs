@@ -22,6 +22,7 @@ public sealed class RemoteServer : IDisposable
     public RemoteServer(HiltRuntime rt) => _rt = rt;
     public int Port => _rt.Settings.RemotePort;
     public string Url => $"http://{LanAddress()}:{Port}";
+    public string OverlayUrl => $"http://127.0.0.1:{Port}/overlay";
 
     public static string LanAddress()
     {
@@ -83,6 +84,15 @@ public sealed class RemoteServer : IDisposable
             var (path, query) = SplitQuery(target);
             string? pinHeader = head.Split("\r\n").FirstOrDefault(l => l.StartsWith("X-Pin:", StringComparison.OrdinalIgnoreCase))?[6..].Trim();
 
+            bool loopback = c.Client.RemoteEndPoint is IPEndPoint rep && IPAddress.IsLoopback(rep.Address.IsIPv4MappedToIPv6 ? rep.Address.MapToIPv4() : rep.Address);
+            // Stream overlay: this PC only (OBS browser source), no PIN.
+            if (path.StartsWith("/overlay"))
+            {
+                if (!loopback || !_rt.Settings.OverlayEnabled) { await Send(stream, 404, "text/plain", "not found"); return; }
+                if (path == "/overlay") { await Send(stream, 200, "text/html; charset=utf-8", OverlayPage); return; }
+                if (path == "/overlay/state") { await Send(stream, 200, "application/json", OverlayState()); return; }
+            }
+            if (!_rt.Settings.RemoteEnabled) { await Send(stream, 404, "text/plain", "not found"); return; }
             if (method == "GET" && path == "/") { await Send(stream, 200, "text/html; charset=utf-8", Page); return; }
             if (!path.StartsWith("/api/")) { await Send(stream, 404, "text/plain", "not found"); return; }
 
@@ -129,6 +139,16 @@ public sealed class RemoteServer : IDisposable
             slowdown = p.AimSlowdown.Enabled, slowdownScale = p.AimSlowdown.Scale,
             sens = p.RightStick.Sensitivity, inputHz = Math.Round(s.InputHz), game = s.Foreground,
         });
+    }
+
+    private string OverlayState()
+    {
+        var s = _rt.Snapshot;
+        string F(float v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        return "{" +
+            $"\"lx\":{F(s.Output.LeftStick.X)},\"ly\":{F(s.Output.LeftStick.Y)},\"rx\":{F(s.Output.RightStick.X)},\"ry\":{F(s.Output.RightStick.Y)}," +
+            $"\"lt\":{F(s.Output.LeftTrigger)},\"rt\":{F(s.Output.RightTrigger)},\"b\":{(uint)s.Raw.Buttons},\"gyro\":{(s.GyroActive ? "true" : "false")}," +
+            $"\"sniper\":{(_rt.Engine.PrecisionActive ? "true" : "false")}" + "}";
     }
 
     private string Do(string action, string? value)
@@ -181,6 +201,27 @@ public sealed class RemoteServer : IDisposable
     }
 
     public void Dispose() { _cts?.Cancel(); try { _listener?.Stop(); } catch { } }
+
+    private const string OverlayPage = """
+<!doctype html><html><head><meta charset="utf-8"><title>Hilt overlay</title>
+<style>html,body{margin:0;background:transparent;overflow:hidden;font-family:Segoe UI,sans-serif}</style></head><body>
+<canvas id="c" width="420" height="170"></canvas>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');let s={lx:0,ly:0,rx:0,ry:0,lt:0,rt:0,b:0};const tl=[],tr=[];
+const B={A:1,B:2,X:4,Y:8,LB:16,RB:32,P1:1<<15,P2:1<<16,M1:1<<19,M2:1<<20};
+function grad(){const g=x.createLinearGradient(0,0,420,170);g.addColorStop(0,'#9B5CFF');g.addColorStop(.55,'#5B8CFF');g.addColorStop(1,'#35D0BA');return g}
+function stick(cx,cy,vx,vy,trail){x.beginPath();x.arc(cx,cy,52,0,7);x.fillStyle='rgba(20,18,36,.78)';x.fill();x.lineWidth=2;x.strokeStyle=grad();x.stroke();
+ trail.push([vx,vy]);if(trail.length>24)trail.shift();trail.forEach((p,i)=>{x.beginPath();x.arc(cx+p[0]*48,cy-p[1]*48,2+3*i/24,0,7);x.fillStyle=`rgba(155,92,255,${.1+.6*i/24})`;x.fill()});
+ x.beginPath();x.arc(cx+vx*48,cy-vy*48,7,0,7);x.fillStyle='#fff';x.fill();x.lineWidth=3;x.strokeStyle='#9B5CFF';x.stroke()}
+function bar(px,v,l){x.fillStyle='rgba(20,18,36,.78)';x.fillRect(px,8,90,10);x.fillStyle=grad();x.fillRect(px,8,90*v,10);x.fillStyle='#ccd';x.font='11px Segoe UI';x.fillText(l,px,32)}
+function chip(px,py,on,t){x.fillStyle=on?grad():'rgba(20,18,36,.78)';x.beginPath();x.roundRect(px,py,40,22,7);x.fill();x.fillStyle=on?'#fff':'#889';x.font='11px Segoe UI';x.fillText(t,px+8,py+15)}
+function draw(){x.clearRect(0,0,420,170);stick(70,100,s.lx,s.ly,tl);stick(350,100,s.rx,s.ry,tr);bar(20,s.lt,'LT');bar(310,s.rt,'RT');
+ const names=['A','B','X','Y','LB','RB','P1','P2','M1','M2'];names.forEach((n,i)=>chip(150+(i%3)*42,60+Math.floor(i/3)*26,(s.b&B[n])!=0,n));
+ if(s.sniper){x.fillStyle='#35D0BA';x.font='bold 11px Segoe UI';x.fillText('SNIPER',184,165)}requestAnimationFrame(draw)}
+async function poll(){try{s=await (await fetch('/overlay/state',{cache:'no-store'})).json()}catch(e){}setTimeout(poll,33)}
+poll();draw();
+</script></body></html>
+""";
 
     private const string Page = """
 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hilt remote</title>

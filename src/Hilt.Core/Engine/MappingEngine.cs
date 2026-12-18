@@ -3,7 +3,7 @@ using Hilt.Core.Processing;
 
 namespace Hilt.Core.Engine;
 
-public enum EngineEvent { ProfileNext, ProfilePrev, GyroToggled, GyroCalibrateStart, GyroCalibrateEnd, TurboToggled, LayerChanged, OverlayToggle, MenuOpen, MenuClose }
+public enum EngineEvent { ProfileNext, ProfilePrev, GyroToggled, GyroCalibrateStart, GyroCalibrateEnd, TurboToggled, LayerChanged, OverlayToggle, MenuOpen, MenuClose, PrecisionToggled }
 
 /// <summary>
 /// The heart of Hilt: raw Saber Plus state in → processed virtual pad + keyboard/mouse out.
@@ -48,6 +48,9 @@ public sealed class MappingEngine
     public event Action<EngineEvent>? Event;
     public event Action<MenuNav>? MenuNavigate;
     public bool MenuOpen { get; private set; }
+    /// <summary>Sniper / long-range mode (toggled). Held mode is per-frame.</summary>
+    public bool PrecisionOn { get; set; }
+    public bool PrecisionActive { get; private set; }
     public bool GyroUserEnabled { get => !_gyroOffByUser; set => _gyroOffByUser = !value; }
     private Btn _menuPrev;
     private float _slowBlend;
@@ -114,7 +117,7 @@ public sealed class MappingEngine
         // ---------- collect actions ----------
         Btn padBtn = Btn.None; float extraLt = 0, extraRt = 0;
         var wantKeys = new HashSet<ushort>(); var wantMouse = new HashSet<int>();
-        bool gyroHeldAction = false, overlayHeld = false;
+        bool gyroHeldAction = false, overlayHeld = false, precisionHeld = false;
         var nowSeen = new HashSet<ActionBinding>();
         foreach (var a in active)
         {
@@ -149,6 +152,8 @@ public sealed class MappingEngine
                     break;
                 case ActionKind.TurboToggle: if (edge) { TurboEnabled = !TurboEnabled; Event?.Invoke(EngineEvent.TurboToggled); } break;
                 case ActionKind.Overlay: overlayHeld = true; break;
+                case ActionKind.PrecisionHold: precisionHeld = true; break;
+                case ActionKind.PrecisionToggle: if (edge) { PrecisionOn = !PrecisionOn; Event?.Invoke(EngineEvent.PrecisionToggled); } break;
             }
         }
         // Macros stop on release for WhileHeld mode
@@ -212,6 +217,20 @@ public sealed class MappingEngine
             float k = 1f - (1f - slow.Scale) * _slowBlend;
             outR *= k;
             if (slow.AffectsGyro) { mouseDx = (int)MathF.Round(mouseDx * k); mouseDy = (int)MathF.Round(mouseDy * k); }
+        }
+
+        // ---------- precision / sniper mode ----------
+        PrecisionActive = PrecisionOn || precisionHeld;
+        if (PrecisionActive)
+        {
+            var pr = p.Precision;
+            float m = outR.Length;
+            if (m > 1e-5f)
+            {
+                float shaped = MathF.Pow(Math.Min(m, 1f), Math.Max(0.5f, pr.Exponent)) * pr.Scale;
+                outR *= shaped / m;
+            }
+            if (pr.AffectsGyro) { mouseDx = (int)MathF.Round(mouseDx * pr.Scale); mouseDy = (int)MathF.Round(mouseDy * pr.Scale); }
         }
 
         // ---------- triggers ----------

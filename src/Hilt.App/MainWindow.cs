@@ -26,14 +26,14 @@ public sealed class MainWindow : Window
     public readonly Hilt.Core.Profiles.ProfileHistory History = new();
     private bool _menuShown;
 
-    private static readonly string[] PageNames = { "Welcome", "Dashboard", "Aim", "Profiles", "Buttons", "Sticks", "Triggers", "Gyro", "Macros", "Tester", "Setup", "HID lab" };
+    private static readonly string[] PageNames = { "Welcome", "Dashboard", "Aim", "Trainer", "Reports", "Profiles", "Buttons", "Sticks", "Triggers", "Gyro", "Macros", "Tester", "Audio", "Setup", "HID lab" };
 
     // Segoe MDL2 Assets / Fluent icon glyphs for the sidebar
     private static readonly Dictionary<string, string> Icons = new()
     {
         ["Welcome"] = "\uE8BC", ["Dashboard"] = "\uE7FC", ["Aim"] = "\uE1D3", ["Profiles"] = "\uE77B", ["Buttons"] = "\uE765",
         ["Sticks"] = "\uE7C9", ["Triggers"] = "\uE945", ["Gyro"] = "\uE7AD", ["Macros"] = "\uE8E9", ["Tester"] = "\uE9D9",
-        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5",
+        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5", ["Trainer"] = "\uE7FC", ["Reports"] = "\uE9D2", ["Audio"] = "\uE7F5",
     };
 
     public MainWindow(HiltRuntime rt)
@@ -89,8 +89,12 @@ public sealed class MainWindow : Window
             if (!Pending && EditingOf != _rt.Active.Name) { BeginEdit(_rt.Active); if (IsSettingsPage) Rebuild(); }
             else if (_page == "Dashboard") Rebuild();
             RefreshTray(); UpdateBar();
+            ApplyProfileAudio();
         });
         BeginEdit(_rt.Active);
+        _rt.Report += r => Dispatcher.InvokeAsync(() => { if (_page == "Reports") Rebuild(); _tray?.ShowBalloonTip(4000, "Hilt match report", r.Summary, Forms.ToolTipIcon.None); });
+        RegisterHotkeys();
+        Dispatcher.InvokeAsync(StartupChecks, DispatcherPriority.ApplicationIdle);
         KeyDown += (_, e) =>
         {
             if (e.Key == System.Windows.Input.Key.S && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control) { Apply(); e.Handled = true; }
@@ -115,6 +119,9 @@ public sealed class MainWindow : Window
             "Welcome" => _pages.Welcome(),
             "Dashboard" => _pages.Dashboard(),
             "Aim" => _pages.AimPage(),
+            "Trainer" => _pages.TrainerPage(),
+            "Reports" => _pages.ReportsPage(),
+            "Audio" => _pages.AudioPage(),
             "Profiles" => _pages.Profiles(),
             "Buttons" => _pages.ButtonsPage(),
             "Sticks" => _pages.Sticks(),
@@ -144,6 +151,8 @@ public sealed class MainWindow : Window
             case "Tester": _pages.TickTester(s); break;
             case "Welcome": _pages.TickWelcome(s); break;
             case "Aim": _pages.TickAim(s); break;
+            case "Trainer": _pages.TickTrainer(s); break;
+            case "Reports": _pages.TickReports(s); break;
         }
     }
 
@@ -158,6 +167,11 @@ public sealed class MainWindow : Window
         }
         if (_settingsDirty) { _settingsDirty = false; try { _rt.Settings.Save(); } catch { } }
         if (_page == "Dashboard") _pages.TickSlow();
+        if (_rt.Settings.AutoBackup && (DateTime.UtcNow >= _backupDue || DateTime.UtcNow - _rt.Settings.LastBackupUtc > TimeSpan.FromDays(1)))
+        {
+            _backupDue = DateTime.MaxValue;
+            try { BackupNow(); } catch { }
+        }
         if (_tray != null)
         {
             var s = _rt.Snapshot; var b = _rt.Battery;
@@ -221,6 +235,7 @@ public sealed class MainWindow : Window
         try { nu = stored != null ? _rt.Store.Replace(stored, nu) : AddNew(nu); }
         catch (Exception e) { Notify("Couldn't save: " + e.Message); return; }
         EditingOf = nu.Name; Pending = false;
+        _backupDue = DateTime.UtcNow.AddMinutes(1);
         if (wasActive) _rt.SwitchProfile(nu, false);
         RefreshTray(); UpdateBar();
         if (!quiet) Notify(wasActive ? $"Applied to \"{nu.Name}\" — live on the controller now" : $"Saved \"{nu.Name}\" (not the active profile)");
@@ -288,6 +303,88 @@ public sealed class MainWindow : Window
         g.Freeze(); return g;
     }
 
+    // ------------------------------------------------------------------ v1.4 services
+    private DateTime _backupDue = DateTime.MaxValue;
+
+    public string BackupNow()
+    {
+        try
+        {
+            var file = Hilt.Core.Features.Backups.Create(_rt.Store.Folder, Hilt.Core.Model.AppSettings.FilePath, _rt.Settings.BackupFolder);
+            _rt.Settings.LastBackupUtc = DateTime.UtcNow; _settingsDirty = true;
+            return $"Backed up to {file}";
+        }
+        catch (Exception e) { return "Backup failed: " + e.Message; }
+    }
+
+    private string? _lastAudio;
+    private void ApplyProfileAudio()
+    {
+        var want = _rt.Active.AudioPreset;
+        if (want == null || want == _lastAudio || !EqualizerApo.Installed) return;
+        var preset = Hilt.Core.Features.AudioPresets.All().FirstOrDefault(p => p.Name == want);
+        if (preset == null) return;
+        preset.FootstepBoost = _rt.Settings.AudioFootstepBoost; preset.BassCut = _rt.Settings.AudioBassCut;
+        var (ok, _, msg) = EqualizerApo.Apply(preset);
+        if (ok) { _lastAudio = want; Notify(msg); }
+    }
+
+    private async void StartupChecks()
+    {
+        var st = _rt.Settings;
+        if (!st.AutoUpdateCheck || DateTime.UtcNow - st.LastUpdateCheckUtc < TimeSpan.FromHours(20)) return;
+        try
+        {
+            var rel = await Updater.CheckAsync(Updater.Current);
+            st.LastUpdateCheckUtc = DateTime.UtcNow; _settingsDirty = true;
+            if (rel != null && rel.Tag != st.SkippedVersion)
+            {
+                Notify($"Hilt {rel.Tag} is available — Setup → Updates");
+                _tray?.ShowBalloonTip(5000, "Hilt update", $"Version {rel.Tag} is ready. Open Hilt → Setup → Updates.", Forms.ToolTipIcon.None);
+            }
+        }
+        catch { /* offline — try again tomorrow */ }
+    }
+
+    // Global hotkeys (Ctrl+Alt+…) that work while a game has focus
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    private System.Windows.Interop.HwndSource? _hwnd;
+    private static readonly (int id, uint vk)[] HotkeyMap = { (1, 0x21), (2, 0x22), (3, 0x47), (4, 0x50), (5, 0x54), (6, 0x4F), (7, 0x48), (8, 0x45) };
+
+    public void RegisterHotkeys()
+    {
+        var h = new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
+        if (_hwnd == null) { _hwnd = System.Windows.Interop.HwndSource.FromHwnd(h); _hwnd?.AddHook(HotkeyHook); }
+        foreach (var (id, _) in HotkeyMap) UnregisterHotKey(h, id);
+        if (!_rt.Settings.HotkeysEnabled) return;
+        int failed = 0;
+        foreach (var (id, vk) in HotkeyMap) if (!RegisterHotKey(h, id, 0x0001 | 0x0002 | 0x4000, vk)) failed++;
+        if (failed > 0) Notify($"{failed} shortcut(s) are already used by another app");
+    }
+
+    private IntPtr HotkeyHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != 0x0312) return IntPtr.Zero;
+        handled = true;
+        switch (wParam.ToInt32())
+        {
+            case 1: case 2:
+            {
+                var list = _rt.Store.Profiles; if (list.Count == 0) break;
+                int i = (list.IndexOf(_rt.Active) + (wParam.ToInt32() == 1 ? 1 : -1) + list.Count) % list.Count;
+                _rt.SelectProfile(list[i]); break;
+            }
+            case 3: _rt.Post(() => _rt.Engine.GyroUserEnabled = !_rt.Engine.GyroUserEnabled); Notify("Gyro toggled"); break;
+            case 4: _rt.Post(() => _rt.Engine.PrecisionOn = !_rt.Engine.PrecisionOn); Notify("Sniper mode toggled"); break;
+            case 5: _rt.Post(() => _rt.Engine.TurboEnabled = !_rt.Engine.TurboEnabled); Notify("Turbo toggled"); break;
+            case 6: _rt.SetOutputEnabled(!_rt.Settings.OutputEnabled); Notify(_rt.Settings.OutputEnabled ? "Send to games OFF" : "Send to games ON"); break;
+            case 7: if (IsVisible && IsActive) Hide(); else ShowMain(); break;
+            case 8: _rt.EndSessionNow(); Notify("Session ended"); break;
+        }
+        return IntPtr.Zero;
+    }
+
     public void Go(string page) { int i = Array.IndexOf(PageNames, page); if (i >= 0) _nav.SelectedIndex = i; }
 
     public void Notify(string msg)
@@ -295,7 +392,7 @@ public sealed class MainWindow : Window
         var line = $"{DateTime.Now:HH:mm:ss}  {msg}";
         Notices.Add(line); if (Notices.Count > 200) Notices.RemoveAt(0);
         _pages.AddNotice(line);
-        if (msg.StartsWith("Profile:") ? _rt.Settings.ShowOverlayOnSwitch : msg.Contains("battery", StringComparison.OrdinalIgnoreCase) || msg.StartsWith("Turbo") || msg.StartsWith("Gyro") || msg.Contains("ayer"))
+        if (msg.StartsWith("Profile:") ? _rt.Settings.ShowOverlayOnSwitch : msg.Contains("battery", StringComparison.OrdinalIgnoreCase) || msg.StartsWith("Turbo") || msg.StartsWith("Gyro") || msg.StartsWith("Sniper") || msg.StartsWith("Send to games") || msg.StartsWith("Drift") || msg.StartsWith("Match report") || msg.Contains("ayer"))
             _overlay.Flash(msg, 2);
     }
 

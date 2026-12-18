@@ -339,7 +339,8 @@ public sealed partial class Pages
             ActionKind.Button => "Controller button(s)", ActionKind.Key => "Keyboard key(s)", ActionKind.MouseButton => "Mouse button",
             ActionKind.MouseWheel => "Mouse wheel", ActionKind.Layer => "Layer (while held)", ActionKind.LayerToggle => "Layer toggle",
             ActionKind.ProfileNext => "Next profile", ActionKind.ProfilePrev => "Previous profile", ActionKind.GyroToggle => "Gyro on/off",
-            ActionKind.GyroCalibrate => "Gyro calibrate (hold still)", ActionKind.TurboToggle => "Turbo on/off", ActionKind.Overlay => "Show overlay",
+            ActionKind.GyroCalibrate => "Gyro calibrate (hold still)", ActionKind.TurboToggle => "Turbo on/off", ActionKind.Overlay => "Quick menu (hold)",
+            ActionKind.PrecisionToggle => "Sniper mode toggle", ActionKind.PrecisionHold => "Sniper mode (hold)",
             _ => Ui.Spaced(k.ToString()),
         }).ToList();
         var kind = Ui.Combo(kindNames, kinds.IndexOf(a.Kind), i => { a.Kind = kinds[i]; Fill(); refresh(); Ui.Changed?.Invoke(); });
@@ -356,7 +357,7 @@ public sealed partial class Pages
             Ui.Note("The Saber Plus JS13 Pro TMR sticks barely drift, so you can run a much smaller deadzone than stock. Use the Tester page to measure yours and auto-calibrate. " +
                     "For CoD, set the in-game deadzone to 0 so Hilt's settings are the only ones applied."),
             Ui.Card(AimAssistCard(), "Aim assist (Warzone / CoD)"),
-            Wrap(StickCard("Left stick", P.LeftStick, true), StickCard("Right stick", P.RightStick, false), AimCard())));
+            Wrap(StickCard("Left stick", P.LeftStick, true), StickCard("Right stick", P.RightStick, false), AimCard(), SniperCard())));
     }
 
     private UIElement StickCard(string title, StickSettings s, bool left)
@@ -637,6 +638,7 @@ public sealed partial class Pages
                     Ui.Check("Capture paddle keys", () => st.PaddleKeyCapture, v => { st.PaddleKeyCapture = v; if (v) _rt.Hook.Start(); else _rt.Hook.Dispose(); st.Save(); }, app: true),
                     keyRows, learnTarget), "Back & extra buttons"),
                 Ui.Card(RemoteCard(), "Phone remote"),
+                UpdatesCard(), BackupCard(), HotkeysCard(), OverlayCard(), DriftCard(),
                 Ui.Card(Ui.Stack(
                     Ui.Btn("Run the setup wizard again", () => _win.Go("Welcome")),
                     Ui.Check("Start with Windows", () => st.StartWithWindows, v => { st.StartWithWindows = v; Startup.Set(v); st.Save(); }, app: true),

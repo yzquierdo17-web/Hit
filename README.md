@@ -50,6 +50,19 @@ The official Leadjoy app still handles firmware updates and the profiles stored 
 - HidHide one-click "hide the real controller" (stops double input)
 - HID lab: lists the controller's HID interfaces and records raw reports, read-only (see `docs/PROTOCOL.md`)
 
+## New in 1.4
+
+- **Auto-update:** Hilt checks GitHub releases daily. Install from Setup → Updates and it restarts itself.
+- **Installer** (`Hilt-setup.exe`): no admin needed, adds Start menu and desktop shortcuts, can start with Windows, and links to the ViGEmBus and HidHide downloads if they're missing
+- **Aim trainer:** 30-second tracking and flick drills that use your real stick processing
+- **Match reports:** automatic per-session stats (tracking while aiming, ADS count and length, shots), a trend chart and coaching tips
+- **Sniper mode:** slower stick with a finer curve. Toggle it from the quick menu, with Ctrl+Alt+P, or from a button.
+- **Drift watch:** learns where your sticks rest and warns you before drift reaches your deadzone
+- **Hotkeys:** Ctrl+Alt+PgUp/PgDn switches profile. G, P, T, O, H and E toggle gyro, sniper mode, turbo, output, the window and the session.
+- **Stream overlay:** an OBS browser source showing your inputs live with a transparent background
+- **Backups:** automatic zip backups (point them at OneDrive for cloud), plus optional GitHub Gist backup with the token encrypted by Windows
+- **Audio tab:** footstep EQ presets through Equalizer APO, switching automatically with each profile
+
 ## New in 1.3
 
 - **New look:** dark design with violet-to-cyan saber accents, a sidebar with icons, toggle switches, glowing buttons, rounded menus, slim scrollbars, a dark title bar, glowing stick trails and status pills on the Dashboard
