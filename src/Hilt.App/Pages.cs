@@ -95,7 +95,7 @@ public sealed partial class Pages
                 $"{s.Device.Name}  ({Ui.Spaced(s.Device.Brand.ToString())})\nMode: {s.Device.Mode}   ·   gyro: {(s.Device.HasGyro ? "yes" : "no")}   ·   paddles via SDL: {(s.Device.HasPaddles ? "yes" : "no (use paddle keys)")}";
         if (AdviceText != null) AdviceText.Text = s.Device?.ModeAdvice ?? "";
         if (StatusText != null)
-            StatusText.Text = $"Engine {s.LoopHz:0} Hz   ·   input updates {s.InputHz:0}/s (move a stick)\n" +
+            StatusText.Text = $"Engine {s.LoopHz:0} Hz   ·   input changes {s.InputHz:0}/s (true report rate: Tester → Report rate test)\n" +
                               $"Virtual pad: {(s.OutputOn ? "on" : "off")}   ·   read via {_rt.Source.Backend}   ·   in front: {s.Foreground ?? "-"}\n{s.Status}";
     }
 
@@ -552,6 +552,7 @@ public sealed partial class Pages
         return Scroll(Ui.Stack(Ui.H1("Tester & calibration"),
             Ui.Note("1) Leave both sticks alone for 3 seconds.  2) Roll each stick slowly around the edge 3-4 times.  3) Squeeze each trigger fully.  4) Press every button. Then apply."),
             Wrap(Ui.Card(_lv, "Left stick"), Ui.Card(_rv, "Right stick"), Ui.Card(_testText, "Results"), Ui.Card(TesterExtras(), "Latency and back buttons")),
+            ReportRateCard(),
             Ui.Card(RecordCompare(), "Record and compare profiles"),
             Wrap(
                 Ui.Btn("Reset test", () => { _rt.LeftAnalyzer.Reset(); _rt.RightAnalyzer.Reset(); _rt.LtAnalyzer.Reset(); _rt.RtAnalyzer.Reset(); _rt.Tester.Reset(); }),

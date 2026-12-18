@@ -517,5 +517,13 @@ T("community feed parses and drops bad codes", () =>
     var list = Community.Parse(json); True(list.Count == 1 && list[0].Name == "A", $"{list.Count}");
 });
 
+T("report rate analysis", () =>
+{
+    var t = Enumerable.Range(0, 5000).Select(i => i * 0.001).ToList();
+    var r = ReportRate.Analyze(t); Eq((float)r.AverageHz, 1000, 2); Eq((float)r.PeakHz, 1000, 25); True(r.Verdict.StartsWith("✔"), r.Verdict);
+    var bt = ReportRate.Analyze(Enumerable.Range(0, 625).Select(i => i * 0.008).ToList()); Eq((float)bt.PeakHz, 125, 5); True(bt.Verdict.Contains("Bluetooth"), bt.Verdict);
+    True(ReportRate.Analyze(new double[] { 0, 1 }).Verdict.StartsWith("Not enough"), "too few");
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

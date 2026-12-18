@@ -62,6 +62,46 @@ public sealed class HiltRuntime : IDisposable
     private readonly Hilt.Core.Features.HapticShots _haptic = new();
     private volatile bool _endSessionRequested;
     public void EndSessionNow() => _endSessionRequested = true;
+
+    private List<double>? _rateTimes; // filled by the engine thread for SDL devices during a test
+
+    /// <summary>
+    /// Measures the controller's real report rate for `seconds` while you spin a stick.
+    /// X-input: polls Windows thousands of times a second and timestamps every new packet.
+    /// Other modes: timestamps every changed report the engine sees.
+    /// </summary>
+    public async Task<ReportRate.Result> MeasureReportRateAsync(double seconds = 5)
+    {
+        int slot = Source.DirectSlot;
+        if (slot >= 0)
+        {
+            return await Task.Run(() =>
+            {
+                var times = new List<double>(20000);
+                var sw = Stopwatch.StartNew(); uint last = 0; bool first = true;
+                var prio = Thread.CurrentThread.Priority; Thread.CurrentThread.Priority = ThreadPriority.Highest;
+                try
+                {
+                    while (sw.Elapsed.TotalSeconds < seconds)
+                    {
+                        if (XInputDirect.Get(slot, out var st))
+                        {
+                            if (first) { last = st.Packet; first = false; }
+                            else if (st.Packet != last) { last = st.Packet; times.Add(sw.Elapsed.TotalSeconds); }
+                        }
+                        Thread.SpinWait(20);
+                    }
+                }
+                finally { Thread.CurrentThread.Priority = prio; }
+                return ReportRate.Analyze(times);
+            });
+        }
+        var list = new List<double>(20000);
+        _rateTimes = list;
+        await Task.Delay(TimeSpan.FromSeconds(seconds));
+        _rateTimes = null;
+        lock (list) return ReportRate.Analyze(list.ToList());
+    }
     public QuickMenu Menu { get; } = new();
     /// <summary>Set to a new recording to capture raw input; null when not recording.</summary>
     public InputRecording? Recording { get; set; }
@@ -288,7 +328,7 @@ public sealed class HiltRuntime : IDisposable
 
             if (ok)
             {
-                if (!Same(raw, prevRaw)) InputRate.Sample(now);
+                if (!Same(raw, prevRaw)) { InputRate.Sample(now); var rt = _rateTimes; if (rt != null) lock (rt) rt.Add(now); }
                 prevRaw = raw;
                 if (Analyzing)
                 {

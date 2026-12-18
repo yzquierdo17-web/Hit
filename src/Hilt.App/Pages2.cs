@@ -171,6 +171,30 @@ public sealed partial class Pages
                     "Connection delay (cable vs 2.4G vs Bluetooth) shows up as the input rate: ~1000/s means ~1 ms between updates, ~125/s means ~8 ms."));
     }
 
+    private UIElement ReportRateCard()
+    {
+        var result = Ui.Label("Spin the RIGHT stick in fast circles for the whole test, then read the result.");
+        var big = new TextBlock { FontSize = 40, FontWeight = FontWeights.Bold, Foreground = Ui.Saber, Text = "— Hz" };
+        var bar = new ProgressBar { Maximum = 1, Value = 0, Margin = new Thickness(0, 6, 0, 6) };
+        var start = Ui.Btn("Start 5-second test", () => { }, primary: true);
+        start.Click += async (_, _) =>
+        {
+            start.IsEnabled = false; big.Text = "Spin!"; result.Text = "Measuring… keep spinning the right stick";
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+            var t0 = DateTime.Now; timer.Tick += (_, _) => bar.Value = Math.Min(1, (DateTime.Now - t0).TotalSeconds / 5); timer.Start();
+            try
+            {
+                var r = await _rt.MeasureReportRateAsync(5);
+                big.Text = $"{r.PeakHz:0} Hz";
+                result.Text = $"{r.Verdict}\nAverage {r.AverageHz:0} Hz · peak {r.PeakHz:0} Hz · timing jitter {r.JitterMs:0.00} ms · {r.Reports} reports in {r.Seconds:0.0} s · read via {_rt.Source.Backend}";
+            }
+            catch (Exception e) { result.Text = "Test failed: " + e.Message; }
+            finally { timer.Stop(); bar.Value = 0; start.IsEnabled = true; }
+        };
+        return Ui.Card(Ui.Stack(big, bar, result, start,
+            Ui.Note("Cable or R10 2.4 GHz dongle should show ~1000 Hz. Bluetooth shows ~125 Hz. The rate is set inside the controller (Leadjoy app), so Hilt measures it but can't raise it.")), "Report rate test");
+    }
+
     private void TickTesterExtras(Snapshot s)
     {
         if (_extraText == null) return;
