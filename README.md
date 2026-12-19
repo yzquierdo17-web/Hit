@@ -54,6 +54,9 @@ The official Leadjoy app still handles firmware updates and the profiles stored 
 - **Professional redesign** — calmer dark palette with one accent colour, grouped sidebar (Overview · Aim · Controller · Tools), a live status footer, and a responsive card grid so every page lines up at any window size.
 - **Aim LB · fire RB** is the default layout for every profile.
 
+## New in 1.7.1
+- **DualSense ready**: the one-click "hide the real controller" fix and the health check now cover DualSense / DualSense Edge (USB and Bluetooth), DualShock 4 and Switch Pro pads, not only X-input. Hilt's own virtual pads are never hidden.
+
 ## New in 1.6
 - **Health check** on the Dashboard: drivers, controller reading, output loopback, hiding, conflicting controller apps and engine rate, each with its fix.
 - **Self-test on every build** — GitHub opens every page of the real app before a build can ship.

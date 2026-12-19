@@ -77,7 +77,7 @@ public static class HealthCheck
             list.Add(hh.Good ? new(Level.Ok, "Games see only Hilt's controller", hh.Summary)
                 : !hh.Installed ? new(Level.Fail, "HidHide isn't installed", "Games will see two controllers and Warzone stops after the first move. Setup → Get HidHide, reboot.")
                 : hh.Unknown ? new(Level.Warn, "Can't confirm hiding without admin", "Press \"Fix: hide the real controller from games\" on the Dashboard to make sure.")
-                : new(Level.Fail, "Games can still see the real Saber", hh.Summary + " — press \"Fix: hide the real controller from games\"."));
+                : new(Level.Fail, "Games can still see your real controller", hh.Summary + " — press \"Fix: hide the real controller from games\"."));
         }
         catch (Exception e) { list.Add(new(Level.Warn, "HidHide check failed", e.Message)); }
 

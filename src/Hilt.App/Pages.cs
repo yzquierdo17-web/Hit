@@ -72,8 +72,8 @@ public sealed partial class Pages
             _win.Notify(res.Split('\n')[0]);
         }, primary: true);
         var fixCard = Ui.Card(Ui.Stack(hideStatus, fixBtn,
-            Ui.Note("Games must see only Hilt's virtual controller. If they also see the real Saber, Warzone takes one input and then stops responding. " +
-                    "This hides the real one (X-input mode) and keeps Hilt's visible. Restart the game afterwards.")), "Games see the right controller?");
+            Ui.Note("Games must see only Hilt's virtual controller. If they also see your real controller, Warzone takes one input and then stops responding. " +
+                    "This hides your real controller (Saber, DualSense, DS4 or Switch) and keeps Hilt's visible. Restart the game afterwards.")), "Games see the right controller?");
         System.Threading.Tasks.Task.Run(() => { try { return HidHide.Check(); } catch { return null; } }).ContinueWith(t => _win.Dispatcher.InvokeAsync(() =>
         {
             var st = t.Result;
@@ -708,7 +708,7 @@ public sealed partial class Pages
                         hideLog.Text = d == null ? "Connect the controller first." : HidHide.HideController(d.Path);
                     }, hidhide),
                     hideLog,
-                    Ui.Note("Without HidHide a game sees two controllers (the real Saber Plus and Hilt's virtual one). CoD usually reads both and inputs double up. " +
+                    Ui.Note("Without HidHide a game sees two controllers (your real controller and Hilt's virtual one). CoD usually reads both and inputs double up. " +
                             "Steam: turn OFF Steam Input for the game, or it will remap Hilt's pad again.")), "Drivers"),
                 Ui.Card(Ui.Stack(
                     Ui.Note("X-input has no back/extra buttons, so the Saber Plus can't send them to Windows as gamepad buttons. Fix: in the Leadjoy PC app, set " +

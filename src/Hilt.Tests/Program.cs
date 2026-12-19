@@ -557,5 +557,20 @@ T("app-wide LB/RB layout applies to every profile, including switches", () =>
     Directory.Delete(dir, true);
 });
 
+T("controller hiding finds DualSense over USB and Bluetooth, never Hilt's virtual pads", () =>
+{
+
+    string usb = @"HID\VID_054C&PID_0CE6&MI_03\7&1A2B3C4D&0&0000";
+    string bt = @"HID\{00001124-0000-1000-8000-00805F9B34FB}_VID&0002054C_PID&0CE6\8&2F1E0D&0&0000";
+    string edge = @"HID\VID_054C&PID_0DF2&MI_03\7&1&0&0000";
+    string ds4 = @"HID\VID_054C&PID_09CC&MI_03\7&1&0&0000";
+    True(Hilt.Platform.XusbDevices.VendorOf(usb) == 0x054C && Hilt.Platform.XusbDevices.VendorOf(bt) == 0x054C, "Sony vendor from USB and Bluetooth ids");
+    True(Hilt.Platform.XusbDevices.KindOf(usb) == "DualSense" && Hilt.Platform.XusbDevices.KindOf(bt) == "DualSense" && Hilt.Platform.XusbDevices.KindOf(edge) == "DualSense", "DualSense / Edge");
+    True(Hilt.Platform.XusbDevices.KindOf(ds4) == "PlayStation" && Hilt.Platform.XusbDevices.KindOf(@"HID\VID_057E&PID_2009\1") == "Switch", "DS4 and Switch");
+    True(!Hilt.Platform.XusbDevices.IsVirtual(usb, new[] { @"USB\VID_054C&PID_0CE6\5&abc", @"USB\ROOT_HUB30\4&xyz", @"PCI\VEN_8086" }), "real DualSense stays hideable");
+    True(Hilt.Platform.XusbDevices.IsVirtual(@"HID\VID_054C&PID_05C4\9&1", new[] { @"USB\VID_054C&PID_05C4\8&1", @"ROOT\SYSTEM\0001" }), "ViGEm DS4 (Hilt's own) is virtual");
+    True(Hilt.Platform.XusbDevices.IsVirtual(@"USB\VID_045E&PID_028E\1", new[] { @"ROOT\VIGEMBUS\0000" }), "ViGEm Xbox 360 is virtual");
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

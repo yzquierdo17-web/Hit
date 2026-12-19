@@ -249,7 +249,7 @@ public sealed class HiltRuntime : IDisposable
         sb.AppendLine($"Input: {s.InputHz:0}/s  ·  engine {s.LoopHz:0} Hz  ·  battery {b.Percent}% {b.State} {b.Connection}");
         sb.AppendLine($"Raw now: buttons {s.Raw.Buttons}  L {s.Raw.LeftStick}  R {s.Raw.RightStick}  LT {s.Raw.LeftTrigger:0.00} RT {s.Raw.RightTrigger:0.00}");
         sb.AppendLine($"Sent now: buttons {s.Output.Buttons}  L {s.Output.LeftStick}  R {s.Output.RightStick}  LT {s.Output.LeftTrigger:0.00} RT {s.Output.RightTrigger:0.00}");
-        try { var hh = HidHide.Check(); sb.AppendLine("HidHide: " + hh.Summary); foreach (var xd in hh.Xusb) sb.AppendLine($"  XUSB {(xd.IsVirtual ? "virtual" : "REAL")}: {xd.InstanceId}  (parent {xd.ParentId})"); }
+        try { var hh = HidHide.Check(); sb.AppendLine("HidHide: " + hh.Summary); foreach (var xd in hh.Xusb) sb.AppendLine($"  {xd.Kind} {(xd.IsVirtual ? "virtual" : "REAL")}: {xd.InstanceId}  (parent {xd.ParentId})"); }
         catch (Exception e) { sb.AppendLine("HidHide check failed: " + e.Message); }
         sb.AppendLine($"Quick menu open: {Engine.MenuOpen}  ·  paddle key hook: {Hook.Running}  ·  HidHide installed: {HidHide.Installed}");
         sb.AppendLine($"In front: {s.Foreground ?? "-"}  ·  Steam running: {System.Diagnostics.Process.GetProcessesByName("steam").Length > 0}");
