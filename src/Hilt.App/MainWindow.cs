@@ -18,7 +18,7 @@ public sealed class MainWindow : Window
     private readonly ListBox _nav;
     private readonly ContentControl _content = new();
     private readonly DispatcherTimer _fast, _slow;
-    private readonly Overlay _overlay = new();
+    private Overlay _overlay = null!;   // created in the constructor, after this window, so this stays the app's main window
     private Forms.NotifyIcon? _tray;
     private bool _exiting;
     private string _page = "Dashboard";
@@ -50,6 +50,8 @@ public sealed class MainWindow : Window
         _selfTest = selfTest;
         _rt = rt;
         _pages = new Pages(rt, this);
+        _overlay = new Overlay();
+        SourceInitialized += (_, _) => Taskbar.EnsureButton(this);
         Title = "Spartan Controller Pro";
         if (AppIcon.WindowIcon() is { } ico) Icon = ico;
         Width = 1280; Height = 860; MinWidth = 960; MinHeight = 640;
@@ -743,6 +745,43 @@ internal static class ClickThrough
         var h = new System.Windows.Interop.WindowInteropHelper(w).Handle;
         const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
         SetWindowLong(h, GWL_EXSTYLE, GetWindowLong(h, GWL_EXSTYLE) | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+    }
+}
+
+/// <summary>Makes sure the main window gets its own taskbar button with the Spartan icon.</summary>
+internal static class Taskbar
+{
+    public const string AppId = "SpartanControllerPro.App";
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetLong(IntPtr h, int i);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetLong(IntPtr h, int i, IntPtr v);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    private const int GWL_EXSTYLE = -20, GWLP_HWNDPARENT = -8;
+    private const long WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000;
+
+    /// <summary>One app id for the process and the shortcuts, so a pinned button and the running window are the same button.</summary>
+    public static void SetAppId() { try { SetCurrentProcessExplicitAppUserModelID(AppId); } catch { } }
+
+    public static void EnsureButton(Window w)
+    {
+        try
+        {
+            var h = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            if (h == IntPtr.Zero) return;
+            SetLong(h, GWLP_HWNDPARENT, IntPtr.Zero);                     // no hidden owner window
+            long ex = GetLong(h, GWL_EXSTYLE).ToInt64();
+            ex = (ex | WS_EX_APPWINDOW) & ~WS_EX_TOOLWINDOW;              // always on the taskbar
+            SetLong(h, GWL_EXSTYLE, new IntPtr(ex));
+        }
+        catch { }
+    }
+
+    /// <summary>For the self-test: (has owner, ex-style) of a window.</summary>
+    public static (bool Owned, long ExStyle) Inspect(Window w)
+    {
+        var h = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+        return (GetWindow(h, 4 /* GW_OWNER */) != IntPtr.Zero, GetLong(h, GWL_EXSTYLE).ToInt64());
     }
 }
 

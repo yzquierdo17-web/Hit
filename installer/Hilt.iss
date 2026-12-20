@@ -42,9 +42,9 @@ Type: files; Name: "{userdesktop}\Hilt.lnk"
 Type: filesandordirs; Name: "{userprograms}\Hilt"
 
 [Icons]
-Name: "{group}\Spartan Controller Pro"; Filename: "{app}\Hilt.exe"; IconFilename: "{app}\Hilt.exe"
+Name: "{group}\Spartan Controller Pro"; Filename: "{app}\Hilt.exe"; IconFilename: "{app}\Hilt.exe"; AppUserModelID: "SpartanControllerPro.App"
 Name: "{group}\Uninstall Spartan Controller Pro"; Filename: "{uninstallexe}"
-Name: "{userdesktop}\Spartan Controller Pro"; Filename: "{app}\Hilt.exe"; IconFilename: "{app}\Hilt.exe"; Tasks: desktopicon
+Name: "{userdesktop}\Spartan Controller Pro"; Filename: "{app}\Hilt.exe"; IconFilename: "{app}\Hilt.exe"; AppUserModelID: "SpartanControllerPro.App"; Tasks: desktopicon
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Hilt"; ValueData: """{app}\Hilt.exe"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart

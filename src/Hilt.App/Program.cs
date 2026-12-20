@@ -25,6 +25,7 @@ public static class Program
             return 1;
         }
 
+        Taskbar.SetAppId();
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         Theme.Apply(app);
         string? lastUiError = null;

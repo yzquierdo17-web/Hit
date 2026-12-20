@@ -47,6 +47,7 @@ public static class SelfTest
         void Pass(string what) => log.AppendLine("PASS  " + what);
         void Fail(string what, Exception? e = null) { failures++; log.AppendLine("FAIL  " + what + (e != null ? $"\n      {e.GetType().Name}: {e.Message}\n      {e.StackTrace?.Split('\n').FirstOrDefault()?.Trim()}" : "")); }
         void Check(string what, Action a) { try { a(); Pass(what); } catch (Exception e) { Fail(what, e); } }
+        void note(string t) => log.AppendLine("note  " + t);
         static void Pump() => Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
 
         var tmp = Path.Combine(Path.GetTempPath(), "hilt-selftest-" + Guid.NewGuid().ToString("N")[..8]);
@@ -65,7 +66,7 @@ public static class SelfTest
             MainWindow? win = null;
             Check("main window opens", () =>
             {
-                win = new MainWindow(rt, selfTest: true) { Left = -20000, Top = -20000, Width = 1280, Height = 860, ShowInTaskbar = false, ShowActivated = false };
+                win = new MainWindow(rt, selfTest: true) { Left = -20000, Top = -20000, Width = 1280, Height = 860, ShowActivated = false };
                 try { win.Show(); } catch (Exception e) { log.AppendLine("note  window could not be shown on this machine: " + e.Message); }
                 Pump();
             });
@@ -158,6 +159,15 @@ public static class SelfTest
                     win.Go("Trainer"); Pump(); win.TestTicks(); Pump();
                     win.Go("Pro Tuner"); Pump(); win.TestTicks(); Pump();
                     win.Discard(); Pump(); win.Go("Dashboard"); Pump();
+                });
+                Check("main window gets its own taskbar button (no owner, not a tool window)", () =>
+                {
+                    var (owned, ex) = Taskbar.Inspect(win);
+                    note($"taskbar: owned={owned} exstyle=0x{ex:X} mainWindow={(Application.Current.MainWindow == win)}");
+                    if (owned) throw new Exception("main window has an owner window — Windows hides its taskbar button");
+                    if ((ex & 0x80) != 0) throw new Exception("main window is a tool window — no taskbar button");
+                    if ((ex & 0x40000) == 0) throw new Exception("main window isn't marked as an app window");
+                    if (Application.Current.MainWindow != win) throw new Exception("another window became the app's main window");
                 });
                 Check("Spartan icon loads for window, taskbar and tray; name is shown", () =>
                 {
