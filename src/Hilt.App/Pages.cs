@@ -697,6 +697,12 @@ public sealed partial class Pages
         var hideLog = Ui.Note("");
 
         return Scroll(Ui.Stack(Ui.H1("Setup"),
+            Ui.Card(Ui.Stack(
+                Ui.Check("Background checks (warn if Warzone could break)", () => st.Guardian, v => { st.Guardian = v; _win.MarkSettingsChanged(); }, app: true),
+                Ui.Check("Fix hiding automatically when Hilt starts", () => st.AutoRepairAtStartup, v => { st.AutoRepairAtStartup = v; _win.MarkSettingsChanged(); }, app: true),
+                Ui.Note("Every 30 seconds Hilt checks that games can't see your real controller and that no other controller app has started, and tells you over the game if something changes. Repairs only happen when Hilt starts, never mid-match, because Windows asks permission."),
+                Ui.Check("Mini status widget", () => st.MiniWidget, v => _win.ToggleMini(v), app: true),
+                Ui.Note("Always-on-top bar with connection, profile, battery and engine speed. Ctrl+Alt+M shows/hides it. Works over borderless/windowed games (Warzone: Display Mode → Fullscreen Borderless).")), "Protection & widget"),
             Wrap(
                 Ui.Card(Ui.Stack(
                     Ui.Label($"ViGEmBus (virtual controller driver): {(vigem ? "✔ installed" : "✖ missing")}"),

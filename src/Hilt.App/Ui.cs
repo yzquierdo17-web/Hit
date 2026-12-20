@@ -38,6 +38,21 @@ public static class Ui
     /// <summary>Small upper-case section label.</summary>
     public static TextBlock Eyebrow(string t) => new() { Text = t.ToUpperInvariant(), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Faint, Margin = new Thickness(0, 4, 0, 8) };
     public static TextBlock Label(string t, double size = 13) => new() { Text = t, FontSize = size, Foreground = Text, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+    /// <summary>A setting label; when there's a help text it gets a small ⓘ and a hover explanation.</summary>
+    public static TextBlock HelpLabel(string label, string? tip = null)
+    {
+        var help = tip ?? Help.For(label);
+        var tb = new TextBlock { FontSize = 13, Foreground = Text, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        tb.Inlines.Add(new System.Windows.Documents.Run(label));
+        if (help != null)
+        {
+            tb.Inlines.Add(new System.Windows.Documents.Run("  \uE946") { FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 11, Foreground = Faint, BaselineAlignment = BaselineAlignment.Center });
+            tb.ToolTip = new TextBlock { Text = help, TextWrapping = TextWrapping.Wrap, MaxWidth = 340 };
+            ToolTipService.SetInitialShowDelay(tb, 250);
+            ToolTipService.SetShowDuration(tb, 20000);
+        }
+        return tb;
+    }
     public static TextBlock Note(string t) => new() { Text = t, FontSize = 12, Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 8) };
 
     public static Border Card(UIElement child, string? title = null)
@@ -76,7 +91,8 @@ public static class Ui
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(64) });
-        var l = Label(label); if (tip != null) l.ToolTip = tip;
+        var l = HelpLabel(label, tip);
+        SettingsIndex.Add(label, g);
         var s = new Slider { Minimum = min, Maximum = max, Value = get(), SmallChange = step, LargeChange = step * 10, TickFrequency = step, IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0) };
         var v = new TextBox { Text = get().ToString(fmt, CultureInfo.InvariantCulture), Background = Panel2, Foreground = Text, BorderBrush = Line, VerticalAlignment = VerticalAlignment.Center, Padding = new Thickness(4, 2, 4, 2) };
         bool busy = false;
@@ -94,16 +110,20 @@ public static class Ui
     public static CheckBox Check(string label, Func<bool> get, Action<bool> set, string? tip = null, bool app = false)
     {
         Action Touch = app ? () => { } : Ui.Touch;
-        var c = new CheckBox { Content = label, IsChecked = get(), Foreground = Text, Margin = new Thickness(0, 4, 12, 4), ToolTip = tip };
+        var help = tip ?? Help.For(label);
+        var c = new CheckBox { Content = label, IsChecked = get(), Foreground = Text, Margin = new Thickness(0, 4, 12, 4) };
+        if (help != null) { c.ToolTip = new TextBlock { Text = help, TextWrapping = TextWrapping.Wrap, MaxWidth = 340 }; ToolTipService.SetInitialShowDelay(c, 250); ToolTipService.SetShowDuration(c, 20000); }
+        SettingsIndex.Add(label, c);
         c.Checked += (_, _) => { set(true); Touch(); };
         c.Unchecked += (_, _) => { set(false); Touch(); };
         return c;
     }
 
-    public static FrameworkElement Enum<T>(string label, Func<T> get, Action<T> set, IEnumerable<T>? only = null, Func<T, string>? name = null) where T : struct, System.Enum
+    public static FrameworkElement Enum<T>(string label, Func<T> get, Action<T> set, IEnumerable<T>? only = null, Func<T, string>? name = null, bool app = false) where T : struct, System.Enum
     {
+        Action touch = app ? () => { } : Ui.Touch;
         var items = (only ?? System.Enum.GetValues<T>()).ToList();
-        var cb = Combo(items.Select(i => name?.Invoke(i) ?? Spaced(i.ToString())).ToList(), items.IndexOf(get()), i => { set(items[i]); Touch(); });
+        var cb = Combo(items.Select(i => name?.Invoke(i) ?? Spaced(i.ToString())).ToList(), items.IndexOf(get()), i => { set(items[i]); touch(); });
         return Labeled(label, cb);
     }
 
@@ -121,7 +141,8 @@ public static class Ui
         var g = new Grid { Margin = new Thickness(0, 3, 0, 3) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var l = Label(label); Grid.SetColumn(l, 0); Grid.SetColumn(control, 1);
+        var l = HelpLabel(label); Grid.SetColumn(l, 0); Grid.SetColumn(control, 1);
+        SettingsIndex.Add(label, g);
         g.Children.Add(l); g.Children.Add(control);
         return g;
     }

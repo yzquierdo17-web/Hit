@@ -54,6 +54,13 @@ The official Leadjoy app still handles firmware updates and the profiles stored 
 - **Professional redesign** — calmer dark palette with one accent colour, grouped sidebar (Overview · Aim · Controller · Tools), a live status footer, and a responsive card grid so every page lines up at any window size.
 - **Aim LB · fire RB** is the default layout for every profile.
 
+## New in 1.8
+- **Auto-repair & background checks** — every 30 s Hilt checks that games can't see your real controller and that no other controller app has started, and warns you over the game. If a Windows/driver update un-hid your controller, Hilt fixes it at startup (one Windows prompt, never mid-match).
+- **Settings search** (Ctrl+F) — find any setting by name or meaning and jump straight to it; every important slider has a plain-English explanation on hover.
+- **Mini status widget** (Ctrl+Alt+M) — small always-on-top bar: connection, profile, battery, engine Hz, pad on/off. Clicking it never takes focus from the game.
+- **Progress on the Reports page** — this week vs last week, a trend chart with a 5-session average, and per-profile averages for tracking, aim time, ADS length and shots per minute.
+- Removed the Macros tab.
+
 ## New in 1.7.1
 - **DualSense ready**: the one-click "hide the real controller" fix and the health check now cover DualSense / DualSense Edge (USB and Bluetooth), DualShock 4 and Switch Pro pads, not only X-input. Hilt's own virtual pads are never hidden.
 

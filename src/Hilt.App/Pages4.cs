@@ -54,6 +54,65 @@ public sealed partial class Pages
 
     // ===================================================================== MATCH REPORTS
     private TextBlock? _sessionLive;
+    private Hilt.Core.Features.Trends.Metric _metric = Hilt.Core.Features.Trends.Metric.Tracking;
+
+    /// <summary>Am I getting better? Week-on-week headline, trend chart and per-profile averages for one metric.</summary>
+    private UIElement ProgressCard(List<MatchReport> reports)
+    {
+        var body = new StackPanel();
+        void Fill()
+        {
+            body.Children.Clear();
+            var m = _metric; string u = Hilt.Core.Features.Trends.Unit(m), f = u == "s" ? "0.00" : "0";
+            var w = Hilt.Core.Features.Trends.WeekOnWeek(reports, m, DateTime.Now);
+            var head = new TextBlock { Text = Hilt.Core.Features.Trends.Headline(reports, m, DateTime.Now), Foreground = Ui.Text, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 10) };
+            body.Children.Add(head);
+            var tiles = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+            UIElement Tile(string label, string value, Brush? color = null) => new Border
+            {
+                Background = Ui.Panel2, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 8, 14, 10), Margin = new Thickness(0, 0, 10, 0), MinWidth = 130,
+                Child = Ui.Stack(new TextBlock { Text = label, Foreground = Ui.Faint, FontSize = 11 }, new TextBlock { Text = value, Foreground = color ?? Ui.Text, FontSize = 20, FontWeight = FontWeights.SemiBold }),
+            };
+            tiles.Children.Add(Tile("Last 7 days", w.ThisWeek is double t ? t.ToString(f) + u : "–"));
+            tiles.Children.Add(Tile("Previous 7 days", w.LastWeek is double l ? l.ToString(f) + u : "–"));
+            if (w.Change is double c)
+            {
+                int better = Hilt.Core.Features.Trends.Better(m);
+                Brush col = better == 0 || Math.Abs(c) < 1 ? Ui.Text : (c > 0) == (better > 0) ? Ui.Good : Ui.Bad;
+                tiles.Children.Add(Tile("Change", (c >= 0 ? "▲ " : "▼ ") + Math.Abs(c).ToString(f) + u, col));
+            }
+            tiles.Children.Add(Tile("Sessions", reports.Count.ToString()));
+            body.Children.Add(tiles);
+            var last = reports.TakeLast(40).ToList();
+            body.Children.Add(new TrendChart { Values = last.Select(r => Hilt.Core.Features.Trends.Value(r, m)).ToList(), Dates = last.Select(r => r.Started).ToList(), Unit = u });
+            body.Children.Add(Ui.Note("Dots are sessions; the teal line is your 5-session average, so one bad match doesn't hide the trend."));
+            var by = Hilt.Core.Features.Trends.ByProfile(reports, m);
+            if (by.Count > 0)
+            {
+                var g = new Grid { Margin = new Thickness(0, 6, 0, 0) };
+                foreach (var cw in new[] { 2.2, 1, 1, 1, 1 }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(cw, GridUnitType.Star) });
+                void Row(int r, string[] cells, bool header)
+                {
+                    g.RowDefinitions.Add(new RowDefinition());
+                    for (int i = 0; i < cells.Length; i++)
+                    {
+                        var tb = new TextBlock { Text = cells[i], Foreground = header ? Ui.Faint : Ui.Text, FontSize = header ? 11 : 13, FontWeight = header ? FontWeights.SemiBold : FontWeights.Normal, Margin = new Thickness(0, 4, 8, 4), TextTrimming = TextTrimming.CharacterEllipsis };
+                        Grid.SetRow(tb, r); Grid.SetColumn(tb, i); g.Children.Add(tb);
+                    }
+                }
+                Row(0, new[] { "PROFILE", "SESSIONS", "HOURS", "AVERAGE", "BEST" }, true);
+                int ri = 1;
+                foreach (var p in by.Take(8)) Row(ri++, new[] { p.Profile, p.Sessions.ToString(), (p.Minutes / 60).ToString("0.0"), p.Average.ToString(f) + u, p.Best.ToString(f) + u }, false);
+                body.Children.Add(Ui.Eyebrow("By profile"));
+                body.Children.Add(g);
+                body.Children.Add(Ui.Note("Compare profiles once each has 3+ sessions — that's when the averages mean something."));
+            }
+        }
+        Fill();
+        var pick = Ui.Enum("Show", () => _metric, v => { _metric = v; Fill(); }, name: Hilt.Core.Features.Trends.Name, app: true);
+        return Ui.Card(Ui.Stack(pick, body), "Progress");
+    }
+
     public UIElement ReportsPage()
     {
         var reports = ReportStore.Load();
@@ -75,7 +134,7 @@ public sealed partial class Pages
             Ui.Card(Ui.Stack(_sessionLive,
                 Ui.Row(Ui.Btn("End session now", () => { _rt.EndSessionNow(); _win.Notify("Session ended — report saved if it was over a minute"); }),
                        Ui.Check("Record match reports", () => _rt.Settings.MatchReports, v => { _rt.Settings.MatchReports = v; _win.MarkSettingsChanged(); }, app: true))), "Now"),
-            Ui.Card(new TrendChart { Values = reports.Select(r => r.TrackingPercent).TakeLast(30).ToList() }, "Tracking while aiming, by session"),
+            ProgressCard(reports),
             Ui.Card(Ui.Stack(tips.Count == 0 ? new UIElement[] { Ui.Note("Play a few sessions for coaching tips.") } : tips.Select(t => (UIElement)Ui.Label("•  " + t)).ToArray()), "Coach"),
             Ui.Card(list, "History"),
             Ui.Btn("Open reports file", () => { if (File.Exists(ReportStore.FilePath)) Process.Start("explorer.exe", $"/select,\"{ReportStore.FilePath}\""); })));
@@ -233,7 +292,7 @@ public sealed partial class Pages
     private UIElement HotkeysCard() => Ui.Card(Ui.Stack(
         Ui.Check("Keyboard shortcuts (work while a game is in front)", () => _rt.Settings.HotkeysEnabled, v => { _rt.Settings.HotkeysEnabled = v; _win.MarkSettingsChanged(); _win.RegisterHotkeys(); }, app: true),
         Ui.Note("Ctrl+Alt+PageUp / PageDown — next / previous profile\nCtrl+Alt+G — gyro on/off\nCtrl+Alt+P — sniper mode\nCtrl+Alt+T — turbo on/off\n" +
-                "Ctrl+Alt+O — send to games on/off\nCtrl+Alt+H — show / hide Hilt\nCtrl+Alt+E — end session (save match report)\nCtrl+Alt+W — next weapon")), "Hotkeys");
+                "Ctrl+Alt+O — send to games on/off\nCtrl+Alt+H — show / hide Hilt\nCtrl+Alt+E — end session (save match report)\nCtrl+Alt+W — next weapon\nCtrl+Alt+M — mini status widget")), "Hotkeys");
 
     private UIElement OverlayCard()
     {
@@ -371,24 +430,45 @@ public sealed class TrainerView : FrameworkElement
 public sealed class TrendChart : FrameworkElement
 {
     public List<double> Values { get; set; } = new();
-    public TrendChart() { Height = 170; MinWidth = 640; }
+    public List<DateTime> Dates { get; set; } = new();
+    public string Unit { get; set; } = "%";
+    public TrendChart() { Height = 200; MinWidth = 320; }
+
     protected override void OnRender(DrawingContext dc)
     {
-        double w = ActualWidth, h = Height, pad = 30;
-        dc.DrawRoundedRectangle(Ui.Panel2, null, new Rect(0, 0, w, h), 10, 10);
-        foreach (var g in new[] { 25, 50, 75 })
+        double w = ActualWidth, h = Height, left = 42, right = 16, top = 16, bottom = 28;
+        dc.DrawRoundedRectangle(Ui.Panel2, null, new Rect(0, 0, w, h), 6, 6);
+        bool pct = Unit == "%";
+        double max = pct ? 100 : Math.Max(1e-6, (Values.Count == 0 ? 1 : Values.Max()) * 1.2);
+        string Fmt(double v) => Unit == "s" ? v.ToString("0.0") + "s" : v.ToString("0") + (pct ? "%" : "");
+        double Y(double v) => h - bottom - Math.Clamp(v, 0, max) / max * (h - top - bottom);
+        var grid = new Pen(Ui.Line, 1);
+        foreach (var f in new[] { 0.0, 0.25, 0.5, 0.75, 1.0 })
         {
-            double y = h - pad - g / 100.0 * (h - 2 * pad);
-            dc.DrawLine(new Pen(Ui.Line, 1), new Point(pad, y), new Point(w - 10, y));
-            ControllerView.Text(dc, g + "%", new Point(4, y), 10, Ui.Dim);
+            double y = Y(max * f);
+            dc.DrawLine(grid, new Point(left, y), new Point(w - right, y));
+            ControllerView.Text(dc, Fmt(max * f), new Point(6, y - 7), 10, Ui.Faint);
         }
         if (Values.Count == 0) { ControllerView.Text(dc, "No sessions yet", new Point(w / 2, h / 2), 13, Ui.Dim, center: true); return; }
-        Point P(int i) => new(pad + (Values.Count == 1 ? 0.5 : (double)i / (Values.Count - 1)) * (w - pad - 20), h - pad - Math.Clamp(Values[i], 0, 100) / 100 * (h - 2 * pad));
-        var geo = new StreamGeometry();
-        using (var c = geo.Open()) { c.BeginFigure(P(0), false, false); for (int i = 1; i < Values.Count; i++) c.LineTo(P(i), true, true); }
-        geo.Freeze();
-        dc.DrawGeometry(null, new Pen(Ui.Saber, 3) { LineJoin = PenLineJoin.Round }, geo);
-        for (int i = 0; i < Values.Count; i++) dc.DrawEllipse(Brushes.White, new Pen(Ui.Accent, 2), P(i), 4, 4);
-        ControllerView.Text(dc, $"{Values[^1]:0}%", new Point(P(Values.Count - 1).X - 10, P(Values.Count - 1).Y - 14), 12, Ui.Text);
+        double X(int i) => left + 8 + (Values.Count == 1 ? 0.5 : (double)i / (Values.Count - 1)) * (w - left - right - 16);
+        var avg = Hilt.Core.Features.Trends.MovingAverage(Values, 5);
+        // faint session line + dots, then the bold 5-session trend on top
+        var raw = new StreamGeometry();
+        using (var c = raw.Open()) { c.BeginFigure(new Point(X(0), Y(Values[0])), false, false); for (int i = 1; i < Values.Count; i++) c.LineTo(new Point(X(i), Y(Values[i])), true, true); }
+        raw.Freeze(); dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromArgb(0x70, 0x8B, 0x5C, 0xF6)), 1.2), raw);
+        for (int i = 0; i < Values.Count; i++) dc.DrawEllipse(Ui.Panel2, new Pen(Ui.Accent, 1.5), new Point(X(i), Y(Values[i])), 3, 3);
+        if (Values.Count >= 3)
+        {
+            var tr = new StreamGeometry();
+            using (var c = tr.Open()) { c.BeginFigure(new Point(X(0), Y(avg[0])), false, false); for (int i = 1; i < avg.Count; i++) c.LineTo(new Point(X(i), Y(avg[i])), true, true); }
+            tr.Freeze(); dc.DrawGeometry(null, new Pen(Ui.Accent2, 2.5) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, tr);
+        }
+        var last = new Point(X(Values.Count - 1), Y(Values[^1]));
+        ControllerView.Text(dc, Fmt(Values[^1]), new Point(Math.Min(last.X - 12, w - right - 34), last.Y - 18), 11, Ui.Text);
+        if (Dates.Count == Values.Count)
+        {
+            ControllerView.Text(dc, Dates[0].ToString("MMM d"), new Point(X(0) - 4, h - bottom + 8), 10, Ui.Faint);
+            if (Values.Count > 1) ControllerView.Text(dc, Dates[^1].ToString("MMM d"), new Point(X(Values.Count - 1) - 30, h - bottom + 8), 10, Ui.Faint);
+        }
     }
 }

@@ -60,6 +60,15 @@ public sealed class AppSettings
     public bool RemoteEnabled { get; set; }
     public int RemotePort { get; set; } = 47800;
     public string RemotePin { get; set; } = Random.Shared.Next(100000, 999999).ToString();
+    /// <summary>Check for broken hiding / other controller apps in the background and warn.</summary>
+    public bool Guardian { get; set; } = true;
+    /// <summary>At startup, if the real controller is visible to games again, run the hiding fix (one Windows prompt).</summary>
+    public bool AutoRepairAtStartup { get; set; } = true;
+    /// <summary>Set once hiding has been seen working, so the background check only "repairs" a setup you actually use.</summary>
+    public bool HidingConfirmed { get; set; }
+    public bool MiniWidget { get; set; }
+    public double MiniX { get; set; } = -1e5;   // -1e5 = not placed yet (JSON can't store NaN)
+    public double MiniY { get; set; } = -1e5;
     public double OverlayX { get; set; } = 40;
     public double OverlayY { get; set; } = 40;
 

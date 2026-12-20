@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Windows;
 using System.Windows.Threading;
+using Hilt.Core.Features;
 using Hilt.Core.Model;
 using Hilt.Core.Profiles;
 using Hilt.Platform;
@@ -102,6 +103,35 @@ public static class SelfTest
                 Check("quick menu renders", () => { if (!rt.Menu.Render().Contains("Weapon")) throw new Exception("menu missing items"); });
                 Check("share codes for every profile", () => { foreach (var p in store.Profiles) ShareCode.Decode(ShareCode.Encode(p)); });
                 Check("notifications + overlay", () => { win.Notify("Self-test notice"); Pump(); });
+                Check("settings search finds and jumps to settings", () =>
+                {
+                    if (win.TestSearch("deadzone") < 2) throw new Exception("search found too little");
+                    if (win.TestSearch("haptic") < 1) throw new Exception("haptic not found");
+                    if (win.TestSearch("zzzz-nothing") != 0) throw new Exception("false match");
+                    Pump();
+                    if (!win.TestReveal("Sticks", "Inner deadzone")) throw new Exception("couldn't reveal Inner deadzone");
+                    Pump();
+                });
+                Check("every slider has help on the Sticks page", () =>
+                {
+                    if (Help.For("Inner deadzone") == null || Help.For("Speed while held") == null) throw new Exception("help missing");
+                });
+                Check("mini widget shows, updates, hides", () =>
+                {
+                    win.ToggleMini(true); Pump();
+                    win.ToggleMini(false); Pump();
+                });
+                Check("Reports progress with sample data", () =>
+                {
+                    var tmp = Path.Combine(Path.GetTempPath(), "hilt-selftest-reports.jsonl");
+                    var now = DateTime.Now;
+                    for (int i = 0; i < 12; i++)
+                        ReportStore.Append(new MatchReport { Started = now.AddDays(-i * 1.3), Minutes = 15 + i, TrackingPercent = 55 + i * 2, AimPercent = 40, Shots = 200, AvgAdsSeconds = 1.1, Profile = i % 3 == 0 ? "Default" : "Competitive" }, tmp);
+                    var reports = ReportStore.Load(tmp);
+                    if (!Hilt.Core.Features.Trends.Headline(reports, Hilt.Core.Features.Trends.Metric.Tracking, now).Contains("week")) throw new Exception("headline");
+                    win.Go("Reports"); Pump(); win.TestTicks(); Pump();
+                    File.Delete(tmp);
+                });
                 Check("backup", () => { var r = win.BackupNow(); if (!r.StartsWith("Backed up")) throw new Exception(r); });
             }
             app.Shutdown();

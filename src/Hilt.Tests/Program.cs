@@ -572,5 +572,34 @@ T("controller hiding finds DualSense over USB and Bluetooth, never Hilt's virtua
     True(Hilt.Platform.XusbDevices.IsVirtual(@"USB\VID_045E&PID_028E\1", new[] { @"ROOT\VIGEMBUS\0000" }), "ViGEm Xbox 360 is virtual");
 });
 
+T("progress: week-on-week, per profile, moving average, headline", () =>
+{
+    var now = new DateTime(2026, 12, 20, 12, 0, 0);
+    MatchReport R(double daysAgo, double track, string prof = "Competitive", double min = 20) =>
+        new() { Started = now.AddDays(-daysAgo), TrackingPercent = track, Minutes = min, Profile = prof, Shots = 100, AimPercent = 40, AvgAdsSeconds = 1.2 };
+    var rs = new List<MatchReport> { R(10, 50), R(9, 54), R(3, 70), R(2, 72, min: 2), R(1, 74), R(1, 30, "Default", 10) };
+    var w = Trends.WeekOnWeek(rs, Trends.Metric.Tracking, now);
+    True(w.SessionsThis == 4 && w.SessionsLast == 2, "sessions split by week");
+    Eq((float)w.LastWeek!.Value, 52f, 0.01f);
+    True(w.Change > 0, "improved");
+    // minute-weighted: the 2-minute session barely counts
+    var only = Trends.Weighted(new[] { R(0, 100, min: 2), R(0, 0, min: 18) }, Trends.Metric.Tracking)!.Value; Eq((float)only, 10f, 0.01f);
+    var bp = Trends.ByProfile(rs, Trends.Metric.Tracking);
+    True(bp[0].Profile == "Competitive" && bp[0].Sessions == 5 && bp.Any(p => p.Profile == "Default"), "per profile");
+    var ma = Trends.MovingAverage(new double[] { 10, 20, 30, 40 }, 2);
+    True(ma.SequenceEqual(new double[] { 10, 15, 25, 35 }), "moving average");
+    True(Trends.Headline(rs, Trends.Metric.Tracking, now).Contains("up from"), "headline says up");
+    True(Trends.Headline(new List<MatchReport>(), Trends.Metric.Tracking, now).StartsWith("Play"), "empty headline");
+    Eq((float)Trends.Value(R(0, 0, min: 20), Trends.Metric.ShotsPerMinute), 5f, 0.001f);
+});
+
+T("HidHide app paths match whether stored as C:\\ or \\Device\\HarddiskVolume", () =>
+{
+    var exe = @"C:\Users\moise\AppData\Local\Programs\Hilt\Hilt.exe";
+    True(Hilt.Platform.HidHide.SamePath(exe, exe), "same");
+    True(Hilt.Platform.HidHide.SamePath(@"\Device\HarddiskVolume3\Users\moise\AppData\Local\Programs\Hilt\Hilt.exe", exe), "NT path");
+    True(!Hilt.Platform.HidHide.SamePath(@"\Device\HarddiskVolume3\Program Files\Other\Hilt.exe", exe), "different folder");
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

@@ -107,8 +107,10 @@ public sealed class MainWindow : Window
         };
         foot.MouseLeftButtonUp += (_, _) => Go("Dashboard");
 
+        var search = BuildSearch();
         var left = new DockPanel { Background = Ui.Hex("#0C0D11"), Width = 236 };
         DockPanel.SetDock(head, Dock.Top); left.Children.Add(head);
+        DockPanel.SetDock(search, Dock.Top); left.Children.Add(search);
         DockPanel.SetDock(foot, Dock.Bottom); left.Children.Add(foot);
         left.Children.Add(_nav);
         var leftWrap = new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = left };
@@ -142,6 +144,7 @@ public sealed class MainWindow : Window
         KeyDown += (_, e) =>
         {
             if (e.Key == System.Windows.Input.Key.S && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control) { Apply(); e.Handled = true; }
+            if (e.Key == System.Windows.Input.Key.F && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control) { _searchBox.Focus(); _searchBox.SelectAll(); e.Handled = true; }
         };
 
         _fast = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
@@ -151,6 +154,9 @@ public sealed class MainWindow : Window
         _fast.Start(); _slow.Start();
 
         if (!selfTest) SetupTray();
+        _mini = new MiniWidget(rt, ShowMain);
+        if (rt.Settings.MiniWidget && !selfTest) { _mini.Show(); _mini.Update(); }
+        if (!selfTest) { var once = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) }; once.Tick += (_, _) => { once.Stop(); Guard(startup: true); }; once.Start(); }
         Go(rt.Settings.FirstRunDone ? "Dashboard" : "Welcome");
         UpdateStatusFooter();
         Closing += (_, e) => { if (!_exiting) { e.Cancel = true; Hide(); _tray?.ShowBalloonTip(1500, "Hilt", "Still running in the tray.", Forms.ToolTipIcon.None); } };
@@ -159,7 +165,12 @@ public sealed class MainWindow : Window
     public void Rebuild()
     {
         if (_page != "Tester") _rt.Analyzing = false;
-        _content.Content = _page switch
+        _content.Content = BuildPage(_page);
+    }
+
+    private UIElement? BuildPage(string page)
+    {
+        return page switch
         {
             "Welcome" => _pages.Welcome(),
             "Dashboard" => _pages.Dashboard(),
@@ -210,6 +221,8 @@ public sealed class MainWindow : Window
     private void TickSlow()
     {
         try { UpdateStatusFooter(); } catch { }
+        try { if (_mini.IsVisible) _mini.Update(); } catch { }
+        if (!_selfTest && _rt.Settings.Guardian && DateTime.UtcNow >= _guardNext) { _guardNext = DateTime.UtcNow.AddSeconds(30); Guard(startup: false); }
         if (_rt.Dirty)
         {
             // The quick menu or the phone remote changed the active profile.
@@ -402,7 +415,7 @@ public sealed class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
     private System.Windows.Interop.HwndSource? _hwnd;
-    private static readonly (int id, uint vk)[] HotkeyMap = { (1, 0x21), (2, 0x22), (3, 0x47), (4, 0x50), (5, 0x54), (6, 0x4F), (7, 0x48), (8, 0x45), (9, 0x57) };
+    private static readonly (int id, uint vk)[] HotkeyMap = { (1, 0x21), (2, 0x22), (3, 0x47), (4, 0x50), (5, 0x54), (6, 0x4F), (7, 0x48), (8, 0x45), (9, 0x57), (10, 0x4D) };
 
     public void RegisterHotkeys()
     {
@@ -434,9 +447,171 @@ public sealed class MainWindow : Window
             case 7: if (IsVisible && IsActive) Hide(); else ShowMain(); break;
             case 8: _rt.EndSessionNow(); Notify("Session ended"); break;
             case 9: _rt.Post(() => _rt.Engine.StepWeapon(1)); break;
+            case 10: ToggleMini(!_mini.IsVisible); break;
         }
         return IntPtr.Zero;
     }
+
+    // ------------------------------------------------------------------ mini widget
+    private MiniWidget _mini = null!;
+    public void ToggleMini(bool on)
+    {
+        _rt.Settings.MiniWidget = on; MarkSettingsChanged();
+        if (on) { _mini.Show(); _mini.Update(); } else _mini.Hide();
+    }
+
+    // ------------------------------------------------------------------ background checks ("guardian")
+    private DateTime _guardNext = DateTime.UtcNow.AddSeconds(30);
+    private bool _guardBusy, _hideWasBad, _repairTried;
+    private readonly HashSet<string> _warnedApps = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Keeps Warzone working: notices when a Windows/driver update un-hides the real controller, or another controller
+    /// app starts, and says so over the game. At startup it can run the hiding fix itself (one Windows prompt) —
+    /// never mid-game, because a permission prompt would pull you out of the match.
+    /// </summary>
+    private void Guard(bool startup)
+    {
+        if (_guardBusy || _selfTest) return;
+        _guardBusy = true;
+        bool connected = _rt.Snapshot.Connected, outputOn = _rt.Snapshot.OutputOn;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            HidHide.Status? hh = null; List<string> apps = new();
+            try { hh = HidHide.Check(); } catch { }
+            try { apps = HealthCheck.ConflictingApps(); } catch { }
+            return (hh, apps);
+        }).ContinueWith(t => Dispatcher.InvokeAsync(() =>
+        {
+            _guardBusy = false;
+            var (hh, apps) = t.Result;
+            // Other controller apps
+            foreach (var a in apps.Where(a => !_warnedApps.Contains(a)))
+                Alert($"Hilt check: {a} is running — it can make Warzone stop responding. Close it (also in the tray).");
+            _warnedApps.RemoveWhere(a => !apps.Contains(a, StringComparer.OrdinalIgnoreCase));
+            foreach (var a in apps) _warnedApps.Add(a);
+
+            // Hiding
+            if (hh == null || !hh.Installed || hh.Unknown || !connected) return;
+            bool bad = !hh.Good;
+            if (!bad && !_rt.Settings.HidingConfirmed) { _rt.Settings.HidingConfirmed = true; MarkSettingsChanged(); }
+            if (!_rt.Settings.HidingConfirmed) return;   // never set up / not used: don't nag or prompt
+            if (bad && startup && _rt.Settings.AutoRepairAtStartup && !_repairTried && hh.Xusb.Any(d => !d.IsVirtual))
+            {
+                _repairTried = true;
+                Notify("Hilt check: your real controller is visible to games again — fixing it (Windows will ask permission)…");
+                System.Threading.Tasks.Task.Run(() => HidHide.HideRealXInputControllers(outputOn))
+                    .ContinueWith(r => Dispatcher.InvokeAsync(() => { Notify("Hilt check: " + r.Result); _hideWasBad = !r.Result.StartsWith("✔"); }));
+                return;
+            }
+            if (bad && !_hideWasBad) Alert("Hilt check: games can see your real controller again. Open Hilt → Dashboard → Fix, then restart the game.");
+            if (!bad && _hideWasBad) Notify("Hilt check: controller hiding is OK again.");
+            _hideWasBad = bad;
+        }));
+    }
+
+    private void Alert(string msg)
+    {
+        Notify(msg);
+        if (!IsVisible) _tray?.ShowBalloonTip(5000, "Hilt", msg.Replace("Hilt check: ", ""), Forms.ToolTipIcon.Warning);
+    }
+
+    // ------------------------------------------------------------------ settings search
+    private TextBox _searchBox = null!;
+    private System.Windows.Controls.Primitives.Popup _searchPop = null!;
+    private ListBox _searchList = null!;
+
+    private FrameworkElement BuildSearch()
+    {
+        _searchBox = new TextBox { Padding = new Thickness(30, 6, 8, 6), FontSize = 13, Background = Ui.Panel, Foreground = Ui.Text, BorderBrush = Ui.Line, CaretBrush = Ui.Text };
+        var icon = new TextBlock { Text = "\uE721", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 12, Foreground = Ui.Faint, Margin = new Thickness(11, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+        var hint = new TextBlock { Text = "Search settings   Ctrl+F", FontSize = 12.5, Foreground = Ui.Faint, Margin = new Thickness(31, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+        var box = new Grid { Margin = new Thickness(12, 4, 12, 6) };
+        box.Children.Add(_searchBox); box.Children.Add(icon); box.Children.Add(hint);
+
+        _searchList = new ListBox { Background = Ui.Panel, BorderThickness = new Thickness(0), MaxHeight = 420, Width = 360 };
+        ScrollViewer.SetHorizontalScrollBarVisibility(_searchList, ScrollBarVisibility.Disabled);
+        _searchPop = new System.Windows.Controls.Primitives.Popup
+        {
+            PlacementTarget = _searchBox, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true,
+            Child = new Border { Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 0), Child = _searchList },
+        };
+
+        _searchBox.GotKeyboardFocus += (_, _) => EnsureIndex();
+        _searchBox.TextChanged += (_, _) =>
+        {
+            hint.Visibility = _searchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            FillSearch();
+        };
+        _searchBox.PreviewKeyDown += (_, e) =>
+        {
+            switch (e.Key)
+            {
+                case System.Windows.Input.Key.Down when _searchList.Items.Count > 0:
+                    _searchList.SelectedIndex = Math.Min(_searchList.Items.Count - 1, _searchList.SelectedIndex + 1); e.Handled = true; break;
+                case System.Windows.Input.Key.Up when _searchList.Items.Count > 0:
+                    _searchList.SelectedIndex = Math.Max(0, _searchList.SelectedIndex - 1); e.Handled = true; break;
+                case System.Windows.Input.Key.Enter:
+                    if (_searchList.SelectedItem is ListBoxItem { Tag: SettingsIndex.Entry en }) OpenResult(en); e.Handled = true; break;
+                case System.Windows.Input.Key.Escape:
+                    _searchBox.Text = ""; _searchPop.IsOpen = false; e.Handled = true; break;
+            }
+        };
+        _searchList.MouseLeftButtonUp += (_, _) => { if (_searchList.SelectedItem is ListBoxItem { Tag: SettingsIndex.Entry en }) OpenResult(en); };
+        return box;
+    }
+
+    /// <summary>Builds every page once (off-screen) so each setting registers itself with the search index.</summary>
+    private void EnsureIndex()
+    {
+        if (SettingsIndex.Built) return;
+        SettingsIndex.Indexing = true;
+        try
+        {
+            foreach (var p in PageNames)
+            {
+                SettingsIndex.BuildingPage = p; SettingsIndex.AddPage(p);
+                try { BuildPage(p); } catch { }
+            }
+        }
+        finally { SettingsIndex.Indexing = false; SettingsIndex.BuildingPage = null; SettingsIndex.Built = true; }
+        Rebuild(); // page objects hold live references; rebuild the visible one so it's the one being updated
+    }
+
+    private void FillSearch()
+    {
+        _searchList.Items.Clear();
+        var q = _searchBox.Text.Trim();
+        if (q.Length == 0) { _searchPop.IsOpen = false; return; }
+        EnsureIndex();
+        var hits = SettingsIndex.Search(q);
+        if (hits.Count == 0)
+            _searchList.Items.Add(new ListBoxItem { Content = new TextBlock { Text = "No settings match \"" + q + "\"", Foreground = Ui.Dim, Margin = new Thickness(6) }, IsEnabled = false });
+        foreach (var h in hits)
+        {
+            var sub = h.Label == h.Page ? "Page" : h.Help != null ? $"{h.Page} · {h.Help}" : h.Page;
+            _searchList.Items.Add(new ListBoxItem
+            {
+                Tag = h, Padding = new Thickness(8, 6, 8, 6),
+                Content = Ui.Stack(new TextBlock { Text = h.Label, Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+                                   new TextBlock { Text = sub, Foreground = Ui.Faint, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis }),
+            });
+        }
+        if (hits.Count > 0) _searchList.SelectedIndex = 0;
+        _searchPop.IsOpen = true;
+    }
+
+    private void OpenResult(SettingsIndex.Entry e)
+    {
+        _searchPop.IsOpen = false; _searchBox.Text = "";
+        Go(e.Page);
+        if (e.Label != e.Page)
+            Dispatcher.BeginInvoke(new Action(() => { if (_content.Content is DependencyObject d) SettingsIndex.Reveal(d, e.Label); }), DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Self-test hook: search must find settings and jump to them.</summary>
+    public int TestSearch(string q) { EnsureIndex(); return SettingsIndex.Search(q).Count; }
+    public bool TestReveal(string page, string label) { Go(page); UpdateLayout(); return _content.Content is DependencyObject d && SettingsIndex.Reveal(d, label); }
 
     public void Go(string page)
     {
@@ -469,7 +644,7 @@ public sealed class MainWindow : Window
         var line = $"{DateTime.Now:HH:mm:ss}  {msg}";
         Notices.Add(line); if (Notices.Count > 200) Notices.RemoveAt(0);
         _pages.AddNotice(line);
-        if (msg.StartsWith("Profile:") ? _rt.Settings.ShowOverlayOnSwitch : msg.Contains("battery", StringComparison.OrdinalIgnoreCase) || msg.StartsWith("Turbo") || msg.StartsWith("Gyro") || msg.StartsWith("Sniper") || msg.StartsWith("Weapon") || msg.StartsWith("Send to games") || msg.StartsWith("Drift") || msg.StartsWith("Match report") || msg.Contains("ayer"))
+        if (msg.StartsWith("Profile:") ? _rt.Settings.ShowOverlayOnSwitch : msg.Contains("battery", StringComparison.OrdinalIgnoreCase) || msg.StartsWith("Turbo") || msg.StartsWith("Gyro") || msg.StartsWith("Sniper") || msg.StartsWith("Weapon") || msg.StartsWith("Send to games") || msg.StartsWith("Drift") || msg.StartsWith("Match report") || msg.StartsWith("Hilt check") || msg.Contains("ayer"))
             _overlay.Flash(msg, 2);
     }
 
@@ -509,6 +684,7 @@ public sealed class MainWindow : Window
         try { _rt.Store.Save(_rt.Active); _rt.Settings.Save(); } catch { }
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
         _overlay.Close();
+        try { _mini.Close(); } catch { }
         _rt.Dispose();
         Application.Current.Shutdown();
     }

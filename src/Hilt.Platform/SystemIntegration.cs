@@ -48,9 +48,40 @@ public static class HidHide
         {
             var psi = new ProcessStartInfo(cli, args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             using var p = Process.Start(psi)!;
-            var o = p.StandardOutput.ReadToEnd(); p.WaitForExit(5000); return o;
+            var read = p.StandardOutput.ReadToEndAsync();
+            // Never hang the caller (the background check runs this every 30 s): give up after 5 s.
+            if (!read.Wait(5000)) { try { p.Kill(); } catch { } return ""; }
+            p.WaitForExit(1000); return read.Result;
         }
         catch { return ""; }
+    }
+
+    /// <summary>
+    /// HidHide keeps its settings in the registry, readable without admin rights. Used when the CLI can't be read
+    /// so Hilt can still tell whether the real controller is hidden.
+    /// </summary>
+    private static (bool Found, bool Active, List<string> Hidden, List<string> Apps) ReadRegistry()
+    {
+        try
+        {
+            using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\HidHide\Parameters");
+            if (k == null) return (false, false, new(), new());
+            var hidden = (k.GetValue("BlacklistedInstanceIds") as string[])?.Where(x => x.Length > 0).ToList() ?? new();
+            var apps = (k.GetValue("WhitelistedImagePaths") as string[])?.Where(x => x.Length > 0).ToList() ?? new();
+            var activeRaw = k.GetValue("Active");
+            if (activeRaw == null && hidden.Count == 0 && apps.Count == 0) return (false, false, new(), new());
+            bool active = activeRaw is int i ? i != 0 : activeRaw?.ToString() == "1";
+            return (true, active, hidden, apps);
+        }
+        catch { return (false, false, new(), new()); }
+    }
+
+    /// <summary>HidHide stores app paths as NT device paths (\Device\HarddiskVolume3\...): compare without the drive part.</summary>
+    public static bool SamePath(string hidHidePath, string exe)
+    {
+        if (hidHidePath.Equals(exe, StringComparison.OrdinalIgnoreCase)) return true;
+        string tail = exe.Length > 2 && exe[1] == ':' ? exe[2..] : exe;
+        return tail.Length > 3 && hidHidePath.EndsWith(tail, StringComparison.OrdinalIgnoreCase);
     }
 
     private static List<string> Quoted(string text) =>
@@ -74,10 +105,15 @@ public static class HidHide
         if (!Installed) return new Status(false, false, false, new(), xusb);
         var cloakText = Out("--cloak-state"); var appText = Out("--app-list"); var devText = Out("--dev-list");
         if (cloakText.Trim().Length == 0 && appText.Trim().Length == 0 && devText.Trim().Length == 0)
-            return new Status(true, false, false, new(), xusb, Unknown: true);
+        {
+            var reg = ReadRegistry();
+            if (!reg.Found) return new Status(true, false, false, new(), xusb, Unknown: true);
+            var self = Environment.ProcessPath ?? "";
+            return new Status(true, reg.Active, reg.Apps.Any(a => SamePath(a, self)), reg.Hidden, xusb);
+        }
         bool cloak = cloakText.Contains("true", StringComparison.OrdinalIgnoreCase);
         var exe = Environment.ProcessPath ?? "";
-        bool allowed = Quoted(appText).Any(a => a.Equals(exe, StringComparison.OrdinalIgnoreCase));
+        bool allowed = Quoted(appText).Any(a => SamePath(a, exe));
         return new Status(true, cloak, allowed, Quoted(devText), xusb);
     }
 
