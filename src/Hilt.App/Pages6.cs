@@ -71,7 +71,6 @@ public sealed partial class Pages
             double now = Environment.TickCount64 / 1000.0;
             _calL.Feed(s.Raw.LeftStick, now); _calR.Feed(s.Raw.RightStick, now);
             _calViewL.Outline = _calL.Reach; _calViewR.Outline = _calR.Reach;
-            var phase = (_calL.Phase, _calR.Phase);
             if (!s.Connected) _calStatus!.Text = "Connect your controller to calibrate.";
             else if (_calL.Phase == Calibrator.Step.Rest || _calR.Phase == Calibrator.Step.Rest)
                 _calStatus!.Text = $"Step 1 of 2 — put the controller down and don't touch the sticks…  {Math.Min(_calL.Progress, _calR.Progress) * 100:0}%";
