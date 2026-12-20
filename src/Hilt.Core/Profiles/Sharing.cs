@@ -13,8 +13,8 @@ public static class ShareCode
     {
         var copy = ProfileStore.Deserialize(ProfileStore.Serialize(p))!;
         copy.Gyro.Bias = default;                          // calibration is per controller
-        copy.LeftStick.CenterOffset = default; copy.LeftStick.RangeScale = 1;
-        copy.RightStick.CenterOffset = default; copy.RightStick.RangeScale = 1;
+        copy.LeftStick.CenterOffset = default; copy.LeftStick.RangeScale = 1; copy.LeftStick.GainX = copy.LeftStick.GainY = 1;
+        copy.RightStick.CenterOffset = default; copy.RightStick.RangeScale = 1; copy.RightStick.GainX = copy.RightStick.GainY = 1;
         var json = System.Text.Json.JsonSerializer.Serialize(copy, new System.Text.Json.JsonSerializerOptions(ProfileStore.Json) { WriteIndented = false });
         using var ms = new MemoryStream();
         using (var z = new DeflateStream(ms, CompressionLevel.SmallestSize, leaveOpen: true)) z.Write(Encoding.UTF8.GetBytes(json));

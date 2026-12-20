@@ -221,6 +221,17 @@ public sealed class MappingEngine
             float target = held ? 1f : 0f;
             float blendStep = slow.Blend <= 0 ? 1f : dt / slow.Blend;
             _slowBlend = target > _slowBlend ? Math.Min(target, _slowBlend + blendStep) : Math.Max(target, _slowBlend - blendStep);
+            // Optional aiming curve: reshape the right stick while aiming, faded in with the same blend.
+            if (slow.UseAdsCurve && _slowBlend > 0 && slow.AdsCurve is { Length: > 0 })
+            {
+                float m = outR.Length;
+                if (m > 1e-5f)
+                {
+                    float shaped = Curves.Piecewise(Math.Min(m, 1f), slow.AdsCurve);
+                    float mixed = m + (shaped - Math.Min(m, 1f)) * _slowBlend;
+                    outR *= mixed / m;
+                }
+            }
             float k = 1f - (1f - slow.Scale) * _slowBlend;
             outR *= k;
             if (slow.AffectsGyro) { mouseDx = (int)MathF.Round(mouseDx * k); mouseDy = (int)MathF.Round(mouseDy * k); }

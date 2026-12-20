@@ -110,7 +110,28 @@ public sealed class HiltRuntime : IDisposable
     /// <summary>Updated every 2 s on the engine thread.</summary>
     public BatteryInfo Battery { get; private set; } = new(-1, "Disconnected", "-");
     private bool _lowWarned;
-    public Profile Active => Engine.Profile;
+    public Profile Active => _previewBase ?? Engine.Profile;
+    private volatile Profile? _previewBase;
+    /// <summary>True while a test setup (A/B tuner) temporarily drives the engine.</summary>
+    public bool Previewing => _previewBase != null;
+
+    /// <summary>
+    /// Temporarily run the engine with <paramref name="p"/> without saving or switching profiles (A/B tuner).
+    /// Pass null to go back to the real active profile.
+    /// </summary>
+    public void Preview(Profile? p) => Post(() =>
+    {
+        if (p == null)
+        {
+            if (_previewBase == null) return;
+            var back = _previewBase; _previewBase = null;
+            Engine.ReleaseAll(_sink); Engine.SetProfile(back);
+            return;
+        }
+        _previewBase ??= Engine.Profile;
+        ApplyAimLayout(p);
+        Engine.ReleaseAll(_sink); Engine.SetProfile(p);
+    });
     /// <summary>Raised on the engine thread. UI must marshal to its own thread.</summary>
     public event Action<string>? Notice;
     public event Action? ProfileChanged;
@@ -209,6 +230,7 @@ public sealed class HiltRuntime : IDisposable
 
     public void SwitchProfile(Profile p, bool announce = true) => Post(() =>
     {
+        _previewBase = null;   // a real switch always ends a test preview
         ApplyAimLayout(p);
         Engine.ReleaseAll(_sink);
         Engine.SetProfile(p);

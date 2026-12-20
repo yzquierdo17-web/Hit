@@ -29,7 +29,7 @@ public sealed class MainWindow : Window
     private static readonly (string Section, string[] Pages)[] NavGroups =
     {
         ("Overview", new[] { "Dashboard", "Welcome" }),
-        ("Aim", new[] { "Aim", "Trainer", "Reports" }),
+        ("Aim", new[] { "Aim", "Pro Tuner", "Trainer", "Reports" }),
         ("Controller", new[] { "Profiles", "Buttons", "Sticks", "Triggers", "Gyro" }),
         ("Tools", new[] { "Tester", "Audio", "Setup", "HID lab" }),
     };
@@ -40,7 +40,7 @@ public sealed class MainWindow : Window
     {
         ["Welcome"] = "\uE8BC", ["Dashboard"] = "\uE7FC", ["Aim"] = "\uE1D3", ["Profiles"] = "\uE77B", ["Buttons"] = "\uE765",
         ["Sticks"] = "\uE7C9", ["Triggers"] = "\uE945", ["Gyro"] = "\uE7AD", ["Macros"] = "\uE8E9", ["Tester"] = "\uE9D9",
-        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5", ["Trainer"] = "\uE916", ["Reports"] = "\uE9D2", ["Audio"] = "\uE7F5",
+        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5", ["Pro Tuner"] = "\uE71C", ["Trainer"] = "\uE916", ["Reports"] = "\uE9D2", ["Audio"] = "\uE7F5",
     };
 
     private readonly bool _selfTest;
@@ -165,6 +165,7 @@ public sealed class MainWindow : Window
     public void Rebuild()
     {
         if (_page != "Tester") _rt.Analyzing = false;
+        if (_page != "Pro Tuner") _pages.LeaveTuner();
         _content.Content = BuildPage(_page);
     }
 
@@ -175,6 +176,7 @@ public sealed class MainWindow : Window
             "Welcome" => _pages.Welcome(),
             "Dashboard" => _pages.Dashboard(),
             "Aim" => _pages.AimPage(),
+            "Pro Tuner" => _pages.TunerPage(),
             "Trainer" => _pages.TrainerPage(),
             "Reports" => _pages.ReportsPage(),
             "Audio" => _pages.AudioPage(),
@@ -214,6 +216,7 @@ public sealed class MainWindow : Window
             case "Welcome": _pages.TickWelcome(s); break;
             case "Aim": _pages.TickAim(s); break;
             case "Trainer": _pages.TickTrainer(s); break;
+            case "Pro Tuner": _pages.TickTuner(s); break;
             case "Reports": _pages.TickReports(s); break;
         }
     }
@@ -253,7 +256,7 @@ public sealed class MainWindow : Window
     public bool Pending { get; private set; }
     private bool _settingsDirty;
     private TextBlock? _barText; private Button? _applyBtn, _discardBtn;
-    private bool IsSettingsPage => _page is "Aim" or "Profiles" or "Buttons" or "Sticks" or "Triggers" or "Gyro" or "Dashboard";
+    private bool IsSettingsPage => _page is "Aim" or "Profiles" or "Buttons" or "Sticks" or "Triggers" or "Gyro" or "Dashboard" or "Pro Tuner";
 
     private static Hilt.Core.Model.Profile Clone(Hilt.Core.Model.Profile p) =>
         Hilt.Core.Profiles.ProfileStore.Deserialize(Hilt.Core.Profiles.ProfileStore.Serialize(p))!;

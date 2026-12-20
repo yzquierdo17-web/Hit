@@ -601,5 +601,78 @@ T("HidHide app paths match whether stored as C:\\ or \\Device\\HarddiskVolume", 
     True(!Hilt.Platform.HidHide.SamePath(@"\Device\HarddiskVolume3\Program Files\Other\Hilt.exe", exe), "different folder");
 });
 
+T("calibrator: measures a worn stick and fixes centre, deadzone and reach", () =>
+{
+    var cal = new Calibrator(); var rng = new Random(3); double t = 0;
+    // resting off-centre with noise
+    for (int i = 0; i < 400; i++, t += 0.01) cal.Feed(new Vec2(0.04f + (float)(rng.NextDouble() - 0.5) * 0.02f, -0.03f + (float)(rng.NextDouble() - 0.5) * 0.02f), t);
+    True(cal.Phase == Calibrator.Step.Rotate, "rest step done");
+    // roll the stick: reaches 92% on X, 98% on Y
+    for (int i = 0; i < 1500; i++, t += 0.004)
+    {
+        float a = i * 0.012f;
+        cal.Feed(new Vec2(0.04f + MathF.Cos(a) * 0.92f, -0.03f + MathF.Sin(a) * 0.98f), t);
+    }
+    True(cal.Phase == Calibrator.Step.Done, "rotation done");
+    var r = cal.Result();
+    Eq(r.Center.X, 0.04f, 0.005f); Eq(r.Center.Y, -0.03f, 0.005f);
+    True(r.InnerDeadzone > r.Noise && r.InnerDeadzone < 0.05f, $"deadzone just above noise ({r.InnerDeadzone:0.000} vs {r.Noise:0.000})");
+    True(r.RangeScale > 1.0f && r.RangeScale < 1.1f, "range boosted for short reach");
+    True(r.GainX > r.GainY, "short X axis gets more gain");
+    var st = new StickSettings(); Calibrator.Apply(r, st);
+    // After calibration the worn stick pushed fully right now reaches (near) full output.
+    var proc = new StickProcessor();
+    var o = proc.Process(new Vec2(0.04f + 0.92f, -0.03f), st, 0.004f, 1);
+    True(o.X > 0.97f, $"full right reaches full output ({o.X:0.00})");
+    var rest = proc.Process(new Vec2(0.045f, -0.025f), st, 0.004f, 2);
+    True(rest.Length < 1e-4f, "resting stick outputs nothing");
+    // touching the stick during rest restarts it
+    var c2 = new Calibrator(); c2.Feed(default, 0); c2.Feed(new Vec2(0.8f, 0), 1); True(c2.MovedDuringRest && c2.Phase == Calibrator.Step.Rest, "restart on touch");
+});
+
+T("aiming curve reshapes the right stick only while aiming", () =>
+{
+    var p = new Profile(); p.AimOnBumpers = true; p.SetAimOnBumpers(true);
+    p.AimSlowdown.Enabled = true; p.AimSlowdown.Scale = 1f; p.AimSlowdown.Blend = 0; p.AimSlowdown.UseAdsCurve = true;
+    p.AimSlowdown.AdsCurve = CurvePresets.Get("Precise (sniper)");
+    var (e, s) = Make(p);
+    e.Update(Pad(rx: 0.3f), 0, s); float hip = s.Pad.RightStick.X;
+    e.Update(Pad(Btn.LB, rx: 0.3f), 0.01, s); float ads = s.Pad.RightStick.X;
+    True(ads < hip * 0.8f, $"finer while aiming ({ads:0.00} < {hip:0.00})");
+    e.Update(Pad(Btn.LB, rx: 1f), 0.02, s); Eq(s.Pad.RightStick.X, 1f, 0.02f);
+});
+
+T("curve presets and sanitize keep curves usable", () =>
+{
+    foreach (var n in CurvePresets.Names) { var c = CurvePresets.Get(n); True(c.Length == 8 && Math.Abs(c[7] - 1) < 0.01f, n); }
+    var s2 = CurvePresets.Sanitize(new[] { 0.5f, 0.2f, 1.4f });
+    True(s2[1] >= s2[0] && s2.All(v => v <= 1f) && s2[7] == 1f, "monotonic, clamped, ends at 1");
+});
+
+T("A/B tuner: balanced blind order and honest verdicts", () =>
+{
+    var ab = new ABTest(6, seed: 7);
+    True(ab.Order.Count(b => b) == 3 && ab.Order.Count(b => !b) == 3, "balanced");
+    foreach (var _ in ab.Order) ab.Record(ab.CurrentIsB ? 72 + ab.Round % 2 : 60 + ab.Round % 2);
+    var v = ab.Result(); True(ab.Done && v.Winner == "B" && v.Confident, v.Text);
+    var noisy = new ABTest(4, seed: 1); var sc = new Queue<double>(new double[] { 40, 80, 75, 45 });
+    while (!noisy.Done) noisy.Record(sc.Dequeue());
+    True(!noisy.Result().Confident, "noisy rounds aren't called confidently");
+});
+
+T("Warzone matcher pairs in-game settings with the Hilt profile", () =>
+{
+    var p = Presets.All().First(x => x.Name.StartsWith("Competitive"));
+    p.SetAimOnBumpers(true);
+    var m = WarzoneMatch.For(p);
+    True(m.Any(i => i.Setting == "Trigger flip" && i.Value == "On"), "trigger flip on for LB/RB");
+    True(m.Any(i => i.Setting == "Right stick min" && i.Value == "0"), "game deadzone 0");
+    p.RightStick.Curve = CurveKind.Exponential;
+    True(WarzoneMatch.For(p).Any(i => i.Setting == "Aim response curve" && i.Value == "Linear"), "no double curve");
+    p.RightStick.AntiDeadzone = 0.1f;
+    True(WarzoneMatch.For(p).Any(i => i.Level == WarzoneMatch.Level.Conflict), "anti-deadzone conflict flagged");
+    True(WarzoneMatch.Checklist(p).Contains("Trigger flip: On"), "checklist");
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

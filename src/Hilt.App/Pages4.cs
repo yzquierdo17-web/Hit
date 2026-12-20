@@ -341,7 +341,12 @@ public sealed class TrainerView : FrameworkElement
     private DateTime _start, _last; private double _onTime, _distSum; private int _samples, _hits; private double _holdOn;
     private readonly Random _rng = new();
     private readonly List<double> _flickTimes = new(); private DateTime _targetShown;
-    private const double Duration = 30, TargetR = 26;
+    private const double TargetR = 26;
+    /// <summary>Drill length in seconds (the A/B tuner uses shorter rounds).</summary>
+    public double Duration { get; set; } = 30;
+    /// <summary>Last finished drill as a number: tracking = % on target, flicks = hits per 10 s.</summary>
+    public double Score { get; private set; }
+    public event Action<double>? Scored;
 
     public TrainerView() { Height = 420; MinWidth = 700; Margin = new Thickness(0, 8, 14, 14); }
 
@@ -398,7 +403,8 @@ public sealed class TrainerView : FrameworkElement
         var r = _mode == Mode.Tracking
             ? $"Tracking: {_onTime / secs * 100:0}% on target, avg miss {(_samples > 0 ? _distSum / _samples : 0):0} px"
             : $"Flicks: {_hits} hits, avg {(_flickTimes.Count > 0 ? _flickTimes.Average() : 0):0.00}s to target";
-        LiveText = r; Finished?.Invoke(r); InvalidateVisual();
+        Score = _mode == Mode.Tracking ? _onTime / secs * 100 : _hits / secs * 10;
+        LiveText = r; Finished?.Invoke(r); Scored?.Invoke(Score); InvalidateVisual();
     }
 
     protected override void OnRender(DrawingContext dc)

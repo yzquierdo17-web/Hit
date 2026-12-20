@@ -132,6 +132,21 @@ public static class SelfTest
                     win.Go("Reports"); Pump(); win.TestTicks(); Pump();
                     File.Delete(tmp);
                 });
+                Check("Pro Tuner: curve editor edits the profile, matcher and calibration apply", () =>
+                {
+                    win.Go("Pro Tuner"); Pump(); win.TestTicks(); Pump();
+                    var ed = win.Editing;
+                    ed.RightStick.CustomCurve = Hilt.Core.Features.CurvePresets.Get("Fine aim"); ed.RightStick.Curve = CurveKind.Custom;
+                    if (Hilt.Core.Features.WarzoneMatch.For(ed).All(i => i.Setting != "Aim response curve" || i.Value != "Linear")) throw new Exception("matcher didn't react to custom curve");
+                    var cal = new Hilt.Core.Features.Calibrator(); double t = 0;
+                    for (int i = 0; i < 400; i++, t += 0.01) cal.Feed(new Vec2(0.02f, 0.01f), t);
+                    for (int i = 0; i < 1500; i++, t += 0.004) cal.Feed(new Vec2(0.02f + MathF.Cos(i * 0.012f) * 0.95f, 0.01f + MathF.Sin(i * 0.012f) * 0.95f), t);
+                    Hilt.Core.Features.Calibrator.Apply(cal.Result(), ed.RightStick);
+                    Ui.Changed?.Invoke(); Pump();
+                    if (!win.Pending) throw new Exception("calibration didn't mark the profile edited");
+                    win.Discard(); Pump();
+                    win.Go("Dashboard"); Pump();
+                });
                 Check("backup", () => { var r = win.BackupNow(); if (!r.StartsWith("Backed up")) throw new Exception(r); });
             }
             app.Shutdown();

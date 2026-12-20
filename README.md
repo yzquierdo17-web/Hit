@@ -54,6 +54,13 @@ The official Leadjoy app still handles firmware updates and the profiles stored 
 - **Professional redesign** — calmer dark palette with one accent colour, grouped sidebar (Overview · Aim · Controller · Tools), a live status footer, and a responsive card grid so every page lines up at any window size.
 - **Aim LB · fire RB** is the default layout for every profile.
 
+## New in 1.9 — Pro Tuner
+- **Auto-calibrate** — measures both sticks (rest offset, noise, reach in every direction, per-axis length, circularity) and sets centre, the lowest safe deadzone, range and per-axis gain. Worn sticks get full turn speed back.
+- **Curve editor** — drag 8 points to shape your right-stick curve, with your thumb drawn live on it; a separate **aiming curve** used only while LB is held.
+- **A/B blind tuner** — 6 tracking rounds that secretly alternate your current profile with another (or your unapplied changes) and tell you, with a consistency check, which one you actually aim better with.
+- **Warzone settings matcher** — the in-game values that pair with your Hilt profile (deadzones, curve, ADS multiplier, trigger flip…), flags settings that fight Hilt, and copies a checklist.
+- Not included on purpose: anti-recoil, jitter/aim-assist exploits and anything that aims for you — they get accounts banned.
+
 ## New in 1.8
 - **Auto-repair & background checks** — every 30 s Hilt checks that games can't see your real controller and that no other controller app has started, and warns you over the game. If a Windows/driver update un-hid your controller, Hilt fixes it at startup (one Windows prompt, never mid-match).
 - **Settings search** (Ctrl+F) — find any setting by name or meaning and jump straight to it; every important slider has a plain-English explanation on hover.

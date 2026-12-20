@@ -12,7 +12,7 @@ public sealed class StickProcessor
     public Vec2 Process(Vec2 raw, StickSettings s, float dt, double now)
     {
         // Calibration
-        var v = new Vec2((raw.X - s.CenterOffset.X) * s.RangeScale, (raw.Y - s.CenterOffset.Y) * s.RangeScale);
+        var v = new Vec2((raw.X - s.CenterOffset.X) * s.RangeScale * s.GainX, (raw.Y - s.CenterOffset.Y) * s.RangeScale * s.GainY);
 
         // Snap-back guard: a release that travels from >0.6 to center within ~1 frame
         // makes cheap and even TMR sticks overshoot the other way. Hold center briefly.

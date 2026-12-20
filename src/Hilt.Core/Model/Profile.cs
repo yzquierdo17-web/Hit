@@ -37,6 +37,9 @@ public sealed class StickSettings
     /// <summary>Calibration: measured center offset and range, set by the calibration wizard.</summary>
     public Vec2 CenterOffset { get; set; }
     public float RangeScale { get; set; } = 1f;
+    /// <summary>Per-axis correction (set by the calibration wizard): sticks often reach further on one axis.</summary>
+    public float GainX { get; set; } = 1f;
+    public float GainY { get; set; } = 1f;
     /// <summary>Ramp-up: seconds for output to build to full speed after leaving centre (0 = off).</summary>
     public float RampTime { get; set; }
     /// <summary>Speed at the start of a ramp (fraction of full).</summary>
@@ -88,6 +91,10 @@ public sealed class AimSlowdownSettings
     public bool AffectsGyro { get; set; }
     /// <summary>Seconds to blend in/out so the crosshair doesn't jerk when you start aiming.</summary>
     public float Blend { get; set; } = 0.08f;
+    /// <summary>Use a different right-stick curve while aiming down sights (fades in with Blend).</summary>
+    public bool UseAdsCurve { get; set; }
+    /// <summary>8-point curve used while aiming: output at input 1/8 .. 8/8.</summary>
+    public float[] AdsCurve { get; set; } = { 0.08f, 0.18f, 0.3f, 0.43f, 0.57f, 0.71f, 0.85f, 1f };
 }
 
 public enum StickOutput { Stick, Wasd, Arrows, Mouse, DPad, Off }
