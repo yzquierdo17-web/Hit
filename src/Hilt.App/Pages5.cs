@@ -35,13 +35,28 @@ public sealed partial class Pages
             }
         }
         Fill();
+        var swap = new ContentControl { Content = SwapPanel() };
         return Ui.Card(Ui.Stack(
             Ui.Note("Each weapon class gets its own right-stick speed and curve. Switch with the quick menu (hold Home → Weapon), Ctrl+Alt+W, the phone remote, " +
                     "or put \"Next weapon\" / \"Previous weapon\" on a button (a back button works well)."),
             rows,
             Ui.Row(
-                Ui.Btn("Add weapon", () => { P.Weapons.Add(new WeaponPreset { Name = $"Weapon {P.Weapons.Count + 1}" }); Ui.Changed?.Invoke(); Fill(); }),
-                Ui.Btn("Reset to defaults", () => { P.Weapons = WeaponPreset.Defaults(); Ui.Changed?.Invoke(); Fill(); }))), "Per-weapon sensitivity");
+                Ui.Btn("Add weapon", () => { P.Weapons.Add(new WeaponPreset { Name = $"Weapon {P.Weapons.Count + 1}" }); Ui.Changed?.Invoke(); Fill(); swap.Content = SwapPanel(); }),
+                Ui.Btn("Reset to defaults", () => { P.Weapons = WeaponPreset.Defaults(); Ui.Changed?.Invoke(); Fill(); swap.Content = SwapPanel(); })),
+            Ui.Eyebrow("Follow weapon swap"),
+            swap), "Per-weapon sensitivity");
+    }
+
+    /// <summary>Tap of the swap button (Y) flips between a primary and a secondary preset, matching Warzone's swap.</summary>
+    private UIElement SwapPanel()
+    {
+        var ws = P.WeaponSwap; var names = P.Weapons.Select(w => w.Name).ToList();
+        return Ui.Stack(
+            Ui.Check("Switch preset when I swap weapons (tap Y)", () => ws.Enabled, v => ws.Enabled = v),
+            Ui.Labeled("Primary", Ui.Combo(names, Math.Clamp(ws.Primary, 0, Math.Max(0, names.Count - 1)), i => { ws.Primary = i; Ui.Changed?.Invoke(); })),
+            Ui.Labeled("Secondary", Ui.Combo(names, Math.Clamp(ws.Secondary, 0, Math.Max(0, names.Count - 1)), i => { ws.Secondary = i; Ui.Changed?.Invoke(); })),
+            Ui.Enum("Swap button", () => ws.Button, v => ws.Button = v, new[] { Btn.Y, Btn.X, Btn.B, Btn.A, Btn.DUp, Btn.DLeft, Btn.DRight, Btn.P1, Btn.P2, Btn.P3, Btn.P4 }, b => Buttons.Label(b)),
+            Ui.Note("Holding the button (over 0.35 s) doesn't count, so picking things up doesn't flip it. If it ever gets out of step with the game — e.g. you picked up a weapon — tap Y twice or set it from the quick menu (hold Home → Weapon)."));
     }
 
     // ===================================================================== HAPTIC SHOTS (Triggers page)

@@ -53,6 +53,24 @@ public sealed class MappingEngine
     public bool PrecisionActive { get; private set; }
     /// <summary>Index into Profile.Weapons (per-weapon sensitivity).</summary>
     public int WeaponIndex { get; set; }
+    private double _swapDownAt = -1;
+    /// <summary>Weapon-swap follow: a quick tap of the swap button flips between primary and secondary presets.</summary>
+    private void FollowSwap(PadState raw, double now)
+    {
+        var ws = Profile.WeaponSwap; int n = Profile.Weapons.Count;
+        if (!ws.Enabled || n == 0) { _swapDownAt = -1; return; }
+        bool down = raw.Has(ws.Button);
+        if (down && _swapDownAt < 0) _swapDownAt = now;
+        else if (!down && _swapDownAt >= 0)
+        {
+            bool tap = now - _swapDownAt <= ws.MaxTapSeconds;
+            _swapDownAt = -1;
+            if (!tap) return;
+            int a = Math.Clamp(ws.Primary, 0, n - 1), b = Math.Clamp(ws.Secondary, 0, n - 1);
+            WeaponIndex = WeaponIndex == a ? b : a;
+            Event?.Invoke(EngineEvent.WeaponChanged);
+        }
+    }
     public WeaponPreset? ActiveWeapon => Profile.Weapons.Count == 0 ? null : Profile.Weapons[Math.Clamp(WeaponIndex, 0, Profile.Weapons.Count - 1)];
     public void StepWeapon(int d) { int n = Profile.Weapons.Count; if (n == 0) return; WeaponIndex = ((WeaponIndex + d) % n + n) % n; Event?.Invoke(EngineEvent.WeaponChanged); }
     public bool GyroUserEnabled { get => !_gyroOffByUser; set => _gyroOffByUser = !value; }
@@ -75,6 +93,7 @@ public sealed class MappingEngine
         _last = now;
         LastRaw = raw;
         var p = Profile;
+        FollowSwap(raw, now);
 
         // ---------- pre-mapping input fixes ----------
         if (p.NintendoLayout)

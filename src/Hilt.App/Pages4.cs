@@ -36,19 +36,67 @@ public sealed partial class Pages
             Ui.Row(
                 Ui.Btn("▶  Tracking drill", () => _trainer.Start(TrainerView.Mode.Tracking), primary: true),
                 Ui.Btn("▶  Flick drill", () => _trainer.Start(TrainerView.Mode.Flick)),
+                Ui.Btn("▶  Recoil drill", () => { _trainer.Recoil.Pattern = Hilt.Core.Features.RecoilPattern.All[_recoilPick]; _trainer.Start(TrainerView.Mode.Recoil); }),
                 Ui.Btn("■  Stop", () => _trainer.Stop())),
             Ui.Slider("Crosshair speed (px/s)", () => _trainer.Speed, v => { _trainer.Speed = v; _rt.Settings.TrainerSpeed = v; _win.MarkSettingsChanged(); }, 300, 2500, 10, "0",
                 "How fast the crosshair moves at full stick. Match it roughly to how fast your in-game camera turns.", app: true),
+            Ui.Labeled("Recoil pattern", Ui.Combo(Hilt.Core.Features.RecoilPattern.All.Select(x => x.Name).ToList(), _recoilPick, i => _recoilPick = i)),
+            Ui.Note("Recoil drill: practise the pull-down yourself. Hold fire (RB) and keep the crosshair on the target with your right stick. Hilt never moves your aim in game — this builds the muscle memory."),
             _trainerStatus,
             _trainer,
+            AnalysisCard(),
             Ui.Card(history, "Recent results")));
     }
     private static readonly List<string> _trainerHistory = new();
+    private static int _recoilPick;
+
+    /// <summary>"Your aim": steadiness, overshoot, flick speed and tracking lag from the drills, with one-click fixes.</summary>
+    private UIElement AnalysisCard()
+    {
+        var body = new StackPanel();
+        void Fill()
+        {
+            body.Children.Clear();
+            var a = _trainer!.Analyzer;
+            string F(double v, string fmt, string unit) => double.IsNaN(v) ? "–" : v.ToString(fmt) + unit;
+            body.Children.Add(Ui.Row(
+                Stat("Steadiness (shake)", F(a.Shake, "0.0", ""), "lower is steadier"),
+                Stat("Overshoot", F(a.Overshoot, "0", " px"), "flick drill"),
+                Stat("Time to target", F(a.Acquire, "0.00", " s"), "flick drill"),
+                Stat("Trailing", F(a.Trail, "0", " px"), "tracking drill")));
+            var sug = a.Suggest(P);
+            if (double.IsNaN(a.Shake) && double.IsNaN(a.Overshoot))
+                body.Children.Add(Ui.Note("Run a tracking drill and a flick drill — the analysis fills in from your real movements."));
+            else if (sug.Count == 0)
+                body.Children.Add(Ui.Label("✔ Nothing to fix — your curve and speed suit how you aim."));
+            foreach (var sgs in sug)
+            {
+                var sg = sgs;
+                body.Children.Add(new Border
+                {
+                    Background = Ui.Panel2, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 6, 0, 0),
+                    Child = Ui.Stack(new TextBlock { Text = sg.Finding, Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap },
+                                     new TextBlock { Text = "→ " + sg.Change, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap },
+                                     Ui.Btn("Apply this", () => { sg.Apply(P); Ui.Changed?.Invoke(); _win.Notify("Applied to your edit — press Apply to keep, then re-run a drill to compare"); Fill(); })),
+                });
+            }
+        }
+        Fill();
+        _trainer!.Finished += _ => Fill();
+        return Ui.Card(Ui.Stack(body, Ui.Row(Ui.Btn("Reset analysis", () => { _trainer!.Analyzer.Reset(); Fill(); }))), "Your aim");
+    }
+
+    private static UIElement Stat(string label, string value, string sub) => new Border
+    {
+        Background = Ui.Panel2, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(14, 8, 14, 10), Margin = new Thickness(0, 0, 10, 0), MinWidth = 140,
+        Child = Ui.Stack(new TextBlock { Text = label, Foreground = Ui.Faint, FontSize = 11 }, new TextBlock { Text = value, Foreground = Ui.Text, FontSize = 20, FontWeight = FontWeights.SemiBold },
+                         new TextBlock { Text = sub, Foreground = Ui.Faint, FontSize = 10.5 }),
+    };
 
     public void TickTrainer(Snapshot s)
     {
         if (_trainer == null) return;
-        _trainer.Step(s.Output.RightStick);
+        _trainer.Step(s.Output.RightStick, P.IsFiring(s.Raw));
         if (_trainerStatus != null && _trainer.Running) _trainerStatus.Text = _trainer.LiveText;
     }
 
@@ -113,6 +161,19 @@ public sealed partial class Pages
         return Ui.Card(Ui.Stack(pick, body), "Progress");
     }
 
+    /// <summary>Last match compared with your best matches, including the settings that differed.</summary>
+    private UIElement CoachCard(List<MatchReport> reports)
+    {
+        if (reports.Count == 0) return new Border();
+        var last = reports[^1];
+        var lines = Hilt.Core.Features.SessionCoach.Compare(last, reports);
+        var st = new StackPanel();
+        st.Children.Add(new TextBlock { Text = $"{last.Started:ddd MMM d, h:mm tt}  ·  {last.Profile}  ·  {last.Minutes:0} min", Foreground = Ui.Faint, FontSize = 11, Margin = new Thickness(0, 0, 0, 6) });
+        for (int i = 0; i < lines.Count; i++)
+            st.Children.Add(new TextBlock { Text = (i == 0 ? "" : "•  ") + lines[i], Foreground = i == 0 ? Ui.Text : Ui.Dim, FontSize = i == 0 ? 15 : 13, FontWeight = i == 0 ? FontWeights.SemiBold : FontWeights.Normal, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) });
+        return Ui.Card(st, "Last match vs your best");
+    }
+
     public UIElement ReportsPage()
     {
         var reports = ReportStore.Load();
@@ -134,6 +195,7 @@ public sealed partial class Pages
             Ui.Card(Ui.Stack(_sessionLive,
                 Ui.Row(Ui.Btn("End session now", () => { _rt.EndSessionNow(); _win.Notify("Session ended — report saved if it was over a minute"); }),
                        Ui.Check("Record match reports", () => _rt.Settings.MatchReports, v => { _rt.Settings.MatchReports = v; _win.MarkSettingsChanged(); }, app: true))), "Now"),
+            CoachCard(reports),
             ProgressCard(reports),
             Ui.Card(Ui.Stack(tips.Count == 0 ? new UIElement[] { Ui.Note("Play a few sessions for coaching tips.") } : tips.Select(t => (UIElement)Ui.Label("•  " + t)).ToArray()), "Coach"),
             Ui.Card(list, "History"),
@@ -331,7 +393,11 @@ public sealed partial class Pages
 /// <summary>Simple aim trainer: a moving or jumping target and a crosshair driven by the processed right stick.</summary>
 public sealed class TrainerView : FrameworkElement
 {
-    public enum Mode { Tracking, Flick }
+    public enum Mode { Tracking, Flick, Recoil }
+    /// <summary>Collects steadiness / overshoot / speed across drills for the "Your aim" analysis.</summary>
+    public Hilt.Core.Features.AimAnalyzer Analyzer { get; } = new();
+    public Hilt.Core.Features.RecoilDrill Recoil { get; } = new();
+    private bool _wasIn; private Point _flickFrom;
     public float Speed { get; set; } = 900;
     public bool Running { get; private set; }
     public string LiveText { get; private set; } = "";
@@ -353,19 +419,33 @@ public sealed class TrainerView : FrameworkElement
     public void Start(Mode m)
     {
         _mode = m; Running = true; _start = _last = DateTime.Now; _onTime = _distSum = 0; _samples = _hits = 0; _holdOn = 0; _flickTimes.Clear();
+        Recoil.Reset(); _wasIn = false;
         double w = Math.Max(400, ActualWidth), h = Height;
         _cross = new Point(w / 2, h / 2); _target = new Point(w * 0.7, h * 0.4);
-        _tv = new Vector(160, 90); _targetShown = DateTime.Now;
+        _tv = new Vector(160, 90); _targetShown = DateTime.Now; _flickFrom = _cross;
+        if (m == Mode.Recoil) _target = new Point(w / 2, h * 0.45);
         InvalidateVisual();
     }
 
     public void Stop() { if (Running) Finish(); }
 
-    public void Step(Vec2 stick)
+    public void Step(Vec2 stick, bool firing = false)
     {
         if (!Running) { InvalidateVisual(); return; }
         var now = DateTime.Now; double dt = Math.Clamp((now - _last).TotalSeconds, 0, 0.05); _last = now;
         double w = Math.Max(400, ActualWidth), h = Height;
+        double secs = (now - _start).TotalSeconds;
+        Analyzer.Stick(stick);
+        if (_mode == Mode.Recoil)
+        {
+            Recoil.Step(dt, firing, stick, Speed);
+            _cross = new Point(_target.X + Recoil.X, _target.Y - Recoil.Y);
+            LiveText = firing ? $"On target {Recoil.Score:0}% while firing  ·  {Duration - secs:0}s left"
+                              : $"Hold your fire button (RB) and pull the right stick DOWN against the kick  ·  {Duration - secs:0}s left";
+            if (secs >= Duration) Finish();
+            InvalidateVisual();
+            return;
+        }
         _cross = new Point(Math.Clamp(_cross.X + stick.X * Speed * dt, 0, w), Math.Clamp(_cross.Y - stick.Y * Speed * dt, 0, h));
         double d = (_cross - _target).Length;
         if (_mode == Mode.Tracking)
@@ -376,13 +456,19 @@ public sealed class TrainerView : FrameworkElement
             if (_target.X < 40 || _target.X > w - 40) { _tv.X = -_tv.X; _target.X = Math.Clamp(_target.X, 40, w - 40); }
             if (_target.Y < 40 || _target.Y > h - 40) { _tv.Y = -_tv.Y; _target.Y = Math.Clamp(_target.Y, 40, h - 40); }
             _samples++; _distSum += d; if (d <= TargetR) _onTime += dt;
+            Analyzer.TrackingError(d);
             double elapsed = (now - _start).TotalSeconds;
             double onPct = elapsed > 0 ? _onTime / elapsed * 100 : 0;
             LiveText = $"On target {onPct:0}%  ·  {Duration - elapsed:0}s left";
         }
         else
         {
-            if (d <= TargetR) { _holdOn += dt; if (_holdOn >= 0.2) { _hits++; _flickTimes.Add((now - _targetShown).TotalSeconds); NewFlickTarget(w, h); } }
+            double t = Environment.TickCount64 / 1000.0;
+            bool inside = d <= TargetR;
+            if (inside && !_wasIn) Analyzer.FlickEnter(t, _cross.X, _cross.Y, _target.X, _target.Y, _flickFrom.X, _flickFrom.Y, (now - _targetShown).TotalSeconds);
+            _wasIn = inside;
+            Analyzer.FlickFollow(t, _cross.X, _cross.Y);
+            if (inside) { _holdOn += dt; if (_holdOn >= 0.2) { _hits++; _flickTimes.Add((now - _targetShown).TotalSeconds); NewFlickTarget(w, h); } }
             else _holdOn = 0;
             LiveText = $"Hits {_hits}  ·  avg {(_flickTimes.Count > 0 ? _flickTimes.Average() : 0):0.00}s  ·  {Duration - (now - _start).TotalSeconds:0}s left";
         }
@@ -392,7 +478,7 @@ public sealed class TrainerView : FrameworkElement
 
     private void NewFlickTarget(double w, double h)
     {
-        _holdOn = 0; _targetShown = DateTime.Now;
+        _holdOn = 0; _targetShown = DateTime.Now; _flickFrom = _cross; _wasIn = false;
         _target = new Point(_rng.Next(60, (int)w - 60), _rng.Next(60, (int)h - 60));
     }
 
@@ -400,10 +486,13 @@ public sealed class TrainerView : FrameworkElement
     {
         Running = false;
         double secs = Math.Max(0.1, (DateTime.Now - _start).TotalSeconds);
-        var r = _mode == Mode.Tracking
-            ? $"Tracking: {_onTime / secs * 100:0}% on target, avg miss {(_samples > 0 ? _distSum / _samples : 0):0} px"
-            : $"Flicks: {_hits} hits, avg {(_flickTimes.Count > 0 ? _flickTimes.Average() : 0):0.00}s to target";
-        Score = _mode == Mode.Tracking ? _onTime / secs * 100 : _hits / secs * 10;
+        var r = _mode switch
+        {
+            Mode.Tracking => $"Tracking: {_onTime / secs * 100:0}% on target, avg miss {(_samples > 0 ? _distSum / _samples : 0):0} px",
+            Mode.Recoil => $"Recoil ({Recoil.Pattern.Name}): {Recoil.Score:0}% on target while firing, avg miss {Recoil.AvgMiss:0} px",
+            _ => $"Flicks: {_hits} hits, avg {(_flickTimes.Count > 0 ? _flickTimes.Average() : 0):0.00}s to target",
+        };
+        Score = _mode switch { Mode.Tracking => _onTime / secs * 100, Mode.Recoil => Recoil.Score, _ => _hits / secs * 10 };
         LiveText = r; Finished?.Invoke(r); Scored?.Invoke(Score); InvalidateVisual();
     }
 
@@ -415,12 +504,18 @@ public sealed class TrainerView : FrameworkElement
         var grid = new Pen(new SolidColorBrush(Color.FromArgb(0x22, 0x9B, 0x5C, 0xFF)), 1);
         for (double x = 40; x < w; x += 40) dc.DrawLine(grid, new Point(x, 0), new Point(x, h));
         for (double y = 40; y < h; y += 40) dc.DrawLine(grid, new Point(0, y), new Point(w, y));
-        if (!Running && _samples == 0 && _hits == 0)
+        if (!Running && _samples == 0 && _hits == 0 && Recoil.Samples == 0)
         {
             ControllerView.Text(dc, "Press a drill to start", new Point(w / 2, h / 2), 16, Ui.Dim, center: true);
             return;
         }
         bool on = (_cross - _target).Length <= TargetR;
+        if (_mode == Mode.Recoil)
+        {
+            // Recoil drill: the target stays put; a faint trail shows where the kick is pulling you.
+            dc.DrawLine(new Pen(Ui.Line, 1) { DashStyle = DashStyles.Dash }, new Point(_target.X, 0), new Point(_target.X, h));
+            ControllerView.Text(dc, Recoil.Pattern.Name, new Point(w - 140, 18), 12, Ui.Dim);
+        }
         dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0x5C, 0x7A)), null, _target, TargetR + 10, TargetR + 10);
         dc.DrawEllipse(new SolidColorBrush(on ? Color.FromRgb(0x3D, 0xDC, 0x97) : Color.FromRgb(0xFF, 0x5C, 0x7A)), new Pen(Brushes.White, 2), _target, TargetR, TargetR);
         var cp = new Pen(Brushes.White, 2);

@@ -27,7 +27,8 @@ public sealed partial class Pages
             CalibrateCard(),
             CurveCard(),
             ABCard(),
-            MatcherCard()));
+            MatcherCard(),
+            LatencyCard()));
     }
 
     public void TickTuner(Snapshot s)
@@ -263,6 +264,55 @@ public sealed partial class Pages
             head, g,
             Ui.Row(Ui.Btn("Copy checklist", () => { try { Clipboard.SetText(WarzoneMatch.Checklist(P, _rt.Settings)); _win.Notify("Warzone checklist copied"); } catch { } }),
                    Ui.Btn("Refresh", () => _win.Rebuild()))), "4 · Warzone settings matcher");
+    }
+}
+
+public sealed partial class Pages
+{
+    // ===================================================================== 5. LATENCY
+    private UIElement LatencyCard()
+    {
+        var body = new StackPanel();
+        void Fill()
+        {
+            body.Children.Clear();
+            var s = _rt.Snapshot;
+            var parts = LatencyBudget.For(P, s.InputHz, s.LatencyAvgMs, s.LoopHz);
+            double total = LatencyBudget.Total(parts), fixable = parts.Where(x => x.Fixable).Sum(x => x.Ms);
+            body.Children.Add(new TextBlock
+            {
+                Text = $"≈ {total:0.0} ms from your thumb to the virtual controller" + (fixable > 1 ? $"  ·  {fixable:0} ms of it can be cut" : "  ·  nothing left to cut"),
+                Foreground = fixable > 1 ? Ui.Warn : Ui.Good, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8),
+            });
+            double max = Math.Max(10, parts.Max(x => x.Ms));
+            foreach (var part in parts)
+            {
+                var g = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) });
+                var name = new TextBlock { Text = part.Name, Foreground = Ui.Text, ToolTip = part.Note, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+                var bar = new Border { Height = 8, CornerRadius = new CornerRadius(4), Background = part.Fixable ? Ui.Warn : Ui.Accent2, HorizontalAlignment = HorizontalAlignment.Left,
+                                       Width = Math.Max(3, part.Ms / max * 360), VerticalAlignment = VerticalAlignment.Center };
+                var ms = new TextBlock { Text = $"{part.Ms:0.0} ms", Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                Grid.SetColumn(bar, 1); Grid.SetColumn(ms, 2);
+                g.Children.Add(name); g.Children.Add(bar); g.Children.Add(ms);
+                body.Children.Add(g);
+            }
+            body.Children.Add(Ui.Note("Orange = Hilt settings you can trim. Teal = hardware and processing. The game itself adds its own frame time on top; play at a high, stable FPS."));
+        }
+        Fill();
+        var log = Ui.Note("");
+        return Ui.Card(Ui.Stack(body,
+            Ui.Row(Ui.Btn("Optimize for lowest delay", () =>
+                   {
+                       var changes = LatencyBudget.Optimize(P);
+                       if (!changes[0].StartsWith("Already")) Ui.Changed?.Invoke();
+                       log.Text = string.Join("\n", changes) + (changes[0].StartsWith("Already") ? "" : "\nPress Apply to keep. Re-run a drill to make sure aim still feels steady.");
+                       Fill();
+                   }, primary: true),
+                   Ui.Btn("Measure again", Fill)),
+            log), "5 · Input delay");
     }
 }
 

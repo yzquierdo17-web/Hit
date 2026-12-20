@@ -147,6 +147,18 @@ public static class SelfTest
                     win.Discard(); Pump();
                     win.Go("Dashboard"); Pump();
                 });
+                Check("v2.0: latency optimize, aim suggestions and weapon-swap settings on the real edit", () =>
+                {
+                    var ed = win.Editing;
+                    ed.RightStick.RcFilterHz = 10; ed.WeaponSwap.Enabled = true;
+                    var changes = Hilt.Core.Features.LatencyBudget.Optimize(ed);
+                    if (ed.RightStick.RcFilterHz != 0 || changes.Count == 0) throw new Exception("optimize didn't cut the filter");
+                    Ui.Changed?.Invoke(); Pump();
+                    win.Go("Sticks"); Pump(); win.TestTicks(); Pump();
+                    win.Go("Trainer"); Pump(); win.TestTicks(); Pump();
+                    win.Go("Pro Tuner"); Pump(); win.TestTicks(); Pump();
+                    win.Discard(); Pump(); win.Go("Dashboard"); Pump();
+                });
                 Check("backup", () => { var r = win.BackupNow(); if (!r.StartsWith("Backed up")) throw new Exception(r); });
             }
             app.Shutdown();

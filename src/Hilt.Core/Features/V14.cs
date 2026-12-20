@@ -78,6 +78,12 @@ public sealed class MatchReport
     public double AvgAdsSeconds { get; set; }
     public double RightStickActivity { get; set; }   // average right-stick deflection while aiming
     public float SmallestMovement { get; set; }
+    // Settings in use during the session (v2.0), so the coach can tell what changed between good and bad games.
+    public float RightDeadzone { get; set; } = -1;
+    public float RightSensitivity { get; set; } = -1;
+    public string RightCurve { get; set; } = "";
+    public float AdsScale { get; set; } = -1;
+    public bool AdsCurve { get; set; }
     public string Summary => $"{Minutes:0} min · tracking {TrackingPercent:0}% · aiming {AimPercent:0}% · {AdsCount} ADS · {Shots} shots";
 }
 

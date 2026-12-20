@@ -54,6 +54,13 @@ The official Leadjoy app still handles firmware updates and the profiles stored 
 - **Professional redesign** — calmer dark palette with one accent colour, grouped sidebar (Overview · Aim · Controller · Tools), a live status footer, and a responsive card grid so every page lines up at any window size.
 - **Aim LB · fire RB** is the default layout for every profile.
 
+## New in 2.0
+- **Recoil trainer** — practise the pull-down yourself against kick patterns modelled on AR, SMG, LMG, battle rifle and marksman classes (Trainer page). Hilt never moves your aim in game.
+- **Weapon-swap follow** — a tap of Y flips between your primary and secondary weapon presets, matching Warzone's swap (Sticks → Per-weapon sensitivity).
+- **Your aim analysis** — the drills measure steadiness, overshoot, time to target and tracking lag, then suggest exact curve/speed/smoothing changes with one-click apply.
+- **Input delay budget** — every millisecond between your thumb and the game, which ones Hilt adds, and one click to cut them (Pro Tuner → 5).
+- **Session coach** — after each match, compares it with your best matches and names the settings that were different.
+
 ## New in 1.9 — Pro Tuner
 - **Auto-calibrate** — measures both sticks (rest offset, noise, reach in every direction, per-axis length, circularity) and sets centre, the lowest safe deadzone, range and per-axis gain. Worn sticks get full turn speed back.
 - **Curve editor** — drag 8 points to shape your right-stick curve, with your thumb drawn live on it; a separate **aiming curve** used only while LB is held.

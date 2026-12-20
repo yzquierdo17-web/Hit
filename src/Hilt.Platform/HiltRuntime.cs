@@ -146,6 +146,9 @@ public sealed class HiltRuntime : IDisposable
         Engine.MenuNavigate += n => Menu.Navigate(n);
         Sessions.Finished += r =>
         {
+            var pr = Engine.Profile;
+            r.RightDeadzone = pr.RightStick.InnerDeadzone; r.RightSensitivity = pr.RightStick.Sensitivity; r.RightCurve = pr.RightStick.Curve.ToString();
+            r.AdsScale = pr.AimSlowdown.Enabled ? pr.AimSlowdown.Scale : 1f; r.AdsCurve = pr.AimSlowdown.UseAdsCurve;
             try { Hilt.Core.Features.ReportStore.Append(r); } catch { }
             Notice?.Invoke($"Match report: {r.Summary}");
             Report?.Invoke(r);

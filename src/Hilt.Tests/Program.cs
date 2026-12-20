@@ -674,5 +674,76 @@ T("Warzone matcher pairs in-game settings with the Hilt profile", () =>
     True(WarzoneMatch.Checklist(p).Contains("Trigger flip: On"), "checklist");
 });
 
+T("recoil drill: pulling down against the kick scores high, doing nothing scores low", () =>
+{
+    var pat = RecoilPattern.All[0]; double speed = 900, dt = 0.004;
+    var good = new RecoilDrill { Pattern = pat }; var lazy = new RecoilDrill { Pattern = pat };
+    for (int i = 0; i < 500; i++)
+    {
+        var (vx, vy) = pat.Velocity(good.SprayTime);
+        good.Step(dt, true, new Vec2((float)(-vx / speed), (float)(-vy / speed)), speed);   // perfect counter
+        lazy.Step(dt, true, default, speed);
+    }
+    True(good.Score > 80, $"countering scores {good.Score:0}");
+    True(lazy.Score < 15, $"not countering scores {lazy.Score:0}");
+    True(RecoilPattern.All.Length >= 5, "patterns");
+});
+
+T("weapon swap follow: a tap of Y flips primary/secondary, a hold doesn't", () =>
+{
+    var p = new Profile(); p.WeaponSwap.Enabled = true; p.WeaponSwap.Primary = 0; p.WeaponSwap.Secondary = 3;
+    var (e, s) = Make(p);
+    True(e.WeaponIndex == 0, "starts on primary");
+    e.Update(Pad(Btn.Y), 1.0, s); e.Update(Pad(), 1.1, s); True(e.WeaponIndex == 3, "tap → secondary");
+    e.Update(Pad(Btn.Y), 2.0, s); e.Update(Pad(), 2.1, s); True(e.WeaponIndex == 0, "tap → primary");
+    e.Update(Pad(Btn.Y), 3.0, s); e.Update(Pad(), 3.8, s); True(e.WeaponIndex == 0, "hold isn't a swap");
+    True(s.Pad.Buttons.HasFlag(Btn.Y) == false, "Y released reaches game"); 
+});
+
+T("aim analyzer: overshoot and shake turn into concrete changes", () =>
+{
+    var a = new AimAnalyzer();
+    for (int k = 0; k < 4; k++)
+    {
+        double now = k;
+        a.FlickEnter(now, 100, 0, 100, 0, 0, 0, 0.6);
+        a.FlickFollow(now + 0.1, 150, 0); a.FlickFollow(now + 0.4, 110, 0);
+    }
+    True(a.Overshoot > 40, $"overshoot {a.Overshoot:0}");
+    var rng = new Random(1);
+    for (int i = 0; i < 200; i++) a.Stick(new Vec2(0.3f + (float)(rng.NextDouble() - 0.5) * 0.12f, 0));
+    True(a.Shake > 2.2, $"shake {a.Shake:0.0}");
+    var p = new Profile(); var sug = a.Suggest(p);
+    True(sug.Count >= 2, "suggestions");
+    foreach (var x in sug) x.Apply(p);
+    True(p.RightStick.Curve == CurveKind.Exponential && p.RightStick.Exponent > 1, "finer curve applied");
+    True(p.RightStick.AntiShake > 0, "anti-shake applied");
+    var c = new StickSettings { Curve = CurveKind.Custom, CustomCurve = CurvePresets.Get("Linear") };
+    AimAnalyzer.SteeperCurve(c, 1); True(c.CustomCurve[2] < 0.375f && c.CustomCurve[7] == 1f, "custom curve made finer");
+});
+
+T("latency budget finds and cuts avoidable delay", () =>
+{
+    var p = new Profile(); p.RightStick.RcFilterHz = 8; p.RightStick.AntiShake = 1; p.RightStick.RampTime = 0.3f; p.AimSlowdown.Enabled = true; p.AimSlowdown.Blend = 0.15f;
+    var before = LatencyBudget.Total(LatencyBudget.For(p, 1000, 0.3, 1000));
+    var changes = LatencyBudget.Optimize(p);
+    var after = LatencyBudget.Total(LatencyBudget.For(p, 1000, 0.3, 1000));
+    True(changes.Count >= 4 && after < before / 3, $"{before:0} ms → {after:0} ms");
+    True(LatencyBudget.Optimize(p)[0].StartsWith("Already"), "second run has nothing left");
+});
+
+T("session coach compares a match with your best and names what changed", () =>
+{
+    var t0 = new DateTime(2026, 12, 1);
+    MatchReport M(int day, double track, float dz, string prof = "Competitive") => new() { Started = t0.AddDays(day), Minutes = 20, TrackingPercent = track, AimPercent = 40, AvgAdsSeconds = 1.2, Profile = prof, RightDeadzone = dz, RightSensitivity = 1, RightCurve = "Custom", AdsScale = 0.7f };
+    var hist = new List<MatchReport> { M(1, 70, 0.035f), M(2, 72, 0.035f), M(3, 69, 0.035f), M(4, 55, 0.08f), M(5, 71, 0.035f) };
+    var last = M(6, 58, 0.08f, "Default"); hist.Add(last);
+    var tips = SessionCoach.Compare(last, hist);
+    True(tips[0].Contains("below your best"), tips[0]);
+    True(tips.Any(x => x.Contains("deadzone")), "deadzone change named");
+    True(tips.Any(x => x.Contains("Profile was")), "profile change named");
+    True(SessionCoach.Compare(last, new List<MatchReport> { last })[0].StartsWith("Play"), "needs history");
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

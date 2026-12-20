@@ -56,6 +56,18 @@ public sealed class PrecisionSettings
 }
 
 /// <summary>Per-weapon aim feel: right-stick speed and fine-aim curve, switched from the quick menu, a button or Ctrl+Alt+W.</summary>
+public sealed class WeaponSwapSettings
+{
+    public bool Enabled { get; set; }
+    /// <summary>Warzone's swap-weapon button (Y on Xbox layout).</summary>
+    public Btn Button { get; set; } = Btn.Y;
+    /// <summary>Index into Weapons for your primary and secondary.</summary>
+    public int Primary { get; set; }
+    public int Secondary { get; set; } = 1;
+    /// <summary>Holding the button longer than this isn't a swap (CoD: hold = other actions).</summary>
+    public float MaxTapSeconds { get; set; } = 0.35f;
+}
+
 public sealed class WeaponPreset
 {
     public string Name { get; set; } = "AR";
@@ -259,6 +271,8 @@ public sealed class Profile
     public PrecisionSettings Precision { get; set; } = new();
     public List<WeaponPreset> Weapons { get; set; } = WeaponPreset.Defaults();
     public HapticShotSettings HapticShots { get; set; } = new();
+    /// <summary>Follow the in-game weapon swap: each tap of the swap button flips between two weapon presets.</summary>
+    public WeaponSwapSettings WeaponSwap { get; set; } = new();
     /// <summary>You aim with LB and fire with RB (Trigger Flip in game). Hilt's aim features follow the bumpers instead of the triggers.</summary>
     public bool AimOnBumpers { get; set; }
 

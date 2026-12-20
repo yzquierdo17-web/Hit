@@ -135,7 +135,9 @@ public sealed class MainWindow : Window
             ApplyProfileAudio();
         });
         BeginEdit(_rt.Active);
-        _rt.Report += r => Dispatcher.InvokeAsync(() => { if (_page == "Reports") Rebuild(); _tray?.ShowBalloonTip(4000, "Hilt match report", r.Summary, Forms.ToolTipIcon.None); });
+        _rt.Report += r => Dispatcher.InvokeAsync(() => { if (_page == "Reports") Rebuild(); string coach = "";
+            try { coach = Hilt.Core.Features.SessionCoach.Compare(r, Hilt.Core.Features.ReportStore.Load()).FirstOrDefault() ?? ""; } catch { }
+            _tray?.ShowBalloonTip(5000, "Hilt match report", coach.Length > 0 && !coach.StartsWith("Play") ? coach + "\n" + r.Summary : r.Summary, Forms.ToolTipIcon.None); });
         if (!selfTest)
         {
             RegisterHotkeys();
