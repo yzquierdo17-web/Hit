@@ -408,7 +408,8 @@ public sealed partial class Pages
                 default: detail.Content = null; break;
             }
         }
-        var kinds = System.Enum.GetValues<ActionKind>().ToList();
+        // Macros were removed from the app; an old binding that still uses one keeps showing it so nothing breaks.
+        var kinds = System.Enum.GetValues<ActionKind>().Where(k => k != ActionKind.Macro || a.Kind == ActionKind.Macro).ToList();
         var kindNames = kinds.Select(k => k switch
         {
             ActionKind.Button => "Controller button(s)", ActionKind.Key => "Keyboard key(s)", ActionKind.MouseButton => "Mouse button",

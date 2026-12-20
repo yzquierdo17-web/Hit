@@ -30,7 +30,7 @@ public sealed class MainWindow : Window
     {
         ("Overview", new[] { "Dashboard", "Welcome" }),
         ("Aim", new[] { "Aim", "Trainer", "Reports" }),
-        ("Controller", new[] { "Profiles", "Buttons", "Sticks", "Triggers", "Gyro", "Macros" }),
+        ("Controller", new[] { "Profiles", "Buttons", "Sticks", "Triggers", "Gyro" }),
         ("Tools", new[] { "Tester", "Audio", "Setup", "HID lab" }),
     };
     private static readonly string[] PageNames = NavGroups.SelectMany(g => g.Pages).ToArray();
@@ -240,7 +240,7 @@ public sealed class MainWindow : Window
     public bool Pending { get; private set; }
     private bool _settingsDirty;
     private TextBlock? _barText; private Button? _applyBtn, _discardBtn;
-    private bool IsSettingsPage => _page is "Aim" or "Profiles" or "Buttons" or "Sticks" or "Triggers" or "Gyro" or "Macros" or "Dashboard";
+    private bool IsSettingsPage => _page is "Aim" or "Profiles" or "Buttons" or "Sticks" or "Triggers" or "Gyro" or "Dashboard";
 
     private static Hilt.Core.Model.Profile Clone(Hilt.Core.Model.Profile p) =>
         Hilt.Core.Profiles.ProfileStore.Deserialize(Hilt.Core.Profiles.ProfileStore.Serialize(p))!;
