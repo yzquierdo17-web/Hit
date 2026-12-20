@@ -62,6 +62,7 @@ public static class HidHide
     /// </summary>
     private static (bool Found, bool Active, List<string> Hidden, List<string> Apps) ReadRegistry()
     {
+        if (!OperatingSystem.IsWindows()) return (false, false, new(), new());
         try
         {
             using var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\HidHide\Parameters");
