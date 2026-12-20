@@ -157,7 +157,8 @@ public sealed class HiltRuntime : IDisposable
         // One control layout for every profile (aim LB / fire RB by default).
         foreach (var prof in Store.Profiles)
             if (prof.AimOnBumpers != Settings.AimOnBumpers) { prof.SetAimOnBumpers(Settings.AimOnBumpers); try { Store.Save(prof); } catch { } }
-        var first = Store.Profiles.FirstOrDefault(p => p.Name == Settings.LastProfile) ?? Store.Profiles.FirstOrDefault() ?? Presets.Default();
+        var first = (Pinned ? Store.Profiles.FirstOrDefault(p => p.Name == Settings.PinnedProfile) : null)
+                    ?? Store.Profiles.FirstOrDefault(p => p.Name == Settings.LastProfile) ?? Store.Profiles.FirstOrDefault() ?? Presets.Default();
         ApplyAimLayout(first);
         Engine.SetProfile(first);
     }
@@ -246,8 +247,21 @@ public sealed class HiltRuntime : IDisposable
     });
 
     /// <summary>User picked a profile by hand: keep it until a different program comes to the front.</summary>
-    public void SelectProfile(Profile p) { _manualFg = _lastFg ?? ""; SwitchProfile(p); }
-    private volatile string? _manualFg, _lastFg;
+    /// <summary>You chose this profile: it stays active (no switching by game) until you choose another or call <see cref="AutoByGame"/>.</summary>
+    public void SelectProfile(Profile p)
+    {
+        Settings.PinnedProfile = p.Name;
+        try { Settings.Save(); } catch { }
+        SwitchProfile(p);
+    }
+    /// <summary>Go back to switching profiles automatically by the game in front.</summary>
+    public void AutoByGame()
+    {
+        Settings.PinnedProfile = "";
+        try { Settings.Save(); } catch { }
+    }
+    public bool Pinned => !string.IsNullOrEmpty(Settings.PinnedProfile);
+    private volatile string? _lastFg;
 
     public void SetOutputEnabled(bool on) => Post(() =>
     {
@@ -461,8 +475,9 @@ public sealed class HiltRuntime : IDisposable
                 fg = Foreground.ProcessName();
                 _lastFg = fg;
                 _fgIsGame = fg != null && Store.ForProcess(fg) != null;
-                if (_manualFg != null && fg != _manualFg && fg != null && !fg.Equals("Hilt.exe", StringComparison.OrdinalIgnoreCase)) _manualFg = null;
-                if (_manualFg == null && Settings.AutoSwitchProfiles && fg != null && !fg.Equals("Hilt.exe", StringComparison.OrdinalIgnoreCase))
+                // A pinned profile that was renamed or deleted follows whatever is active now.
+                if (Pinned && _previewBase == null && Store.Profiles.All(p => p.Name != Settings.PinnedProfile)) Settings.PinnedProfile = Engine.Profile.Name;
+                if (!Pinned && Settings.AutoSwitchProfiles && fg != null && !fg.Equals("Hilt.exe", StringComparison.OrdinalIgnoreCase))
                 {
                     var target = Store.ForProcess(fg) ?? Store.Profiles.FirstOrDefault(p => p.Name == "Default");
                     if (target != null && target != Engine.Profile && (Store.ForProcess(fg) != null || Engine.Profile.Games.Count > 0))

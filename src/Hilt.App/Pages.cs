@@ -22,6 +22,23 @@ public sealed partial class Pages
     /// <summary>The profile being edited (a copy — changes go live when you press Apply).</summary>
     private Profile P => _win.Editing;
 
+    /// <summary>Shows whether the active profile is kept (pinned) or follows the game in front, with a switch.</summary>
+    private UIElement PinStatus()
+    {
+        var st = _rt.Settings;
+        var box = new Border { Background = Ui.Panel2, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 8, 12, 8), Margin = new Thickness(0, 10, 0, 0) };
+        if (_rt.Pinned)
+            box.Child = Ui.Stack(
+                new TextBlock { Text = $"📌  \"{st.PinnedProfile}\" stays active", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold },
+                Ui.Note("Spartan won't change profiles when you switch windows or start a game. Make another profile active to change it."),
+                Ui.Btn("Switch profiles by game instead", () => { _rt.AutoByGame(); _win.Notify("Profiles now switch automatically by the game in front"); _win.Rebuild(); }));
+        else
+            box.Child = Ui.Stack(
+                new TextBlock { Text = "🔄  Switching automatically by game", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold },
+                Ui.Note("Each game uses the first profile that lists its .exe; anything else uses Default. Press Make active on a profile to keep that one instead."));
+        return box;
+    }
+
     private static ScrollViewer Scroll(UIElement e)
     {
         if (e is FrameworkElement fe) { fe.MaxWidth = 1180; fe.HorizontalAlignment = HorizontalAlignment.Left; }
@@ -156,7 +173,7 @@ public sealed partial class Pages
                 (s.Connected ? "● Controller connected" : "○ No controller", s.Connected ? Ui.Good : Ui.Bad),
                 (s.OutputOn ? "● Virtual pad on" : "○ Virtual pad off", s.OutputOn ? Ui.Good : Ui.Warn),
                 ($"{s.InputHz:0} Hz input", s.InputHz >= 500 ? Ui.Accent2 : s.InputHz > 0 ? Ui.Warn : Ui.Dim),
-                ($"Profile · {(string.IsNullOrWhiteSpace(s.Profile) ? _rt.Active.Name : s.Profile)}", Ui.Accent),
+                ($"Profile · {(string.IsNullOrWhiteSpace(s.Profile) ? _rt.Active.Name : s.Profile)}{(_rt.Pinned ? "  📌" : "")}", Ui.Accent),
                 (!s.Connected ? "" : b.Percent >= 0 ? $"Battery {b.Percent}%" : b.Connection, b.Percent is >= 0 and <= 20 ? Ui.Bad : Ui.Dim),
                 ($"Aim assist score {AimAssist.Score(_rt.Active)}", Ui.Accent2),
             };
@@ -229,7 +246,8 @@ public sealed partial class Pages
                         }),
                         Ui.Btn("Import…", Import), Ui.Btn("Export…", Export),
                         Ui.Btn("Restore presets", () => { foreach (var p in Presets.All()) if (_rt.Store.Profiles.All(x => x.Name != p.Name)) { _rt.Store.Profiles.Add(p); _rt.Store.Save(p); } _win.Rebuild(); }),
-                        Ui.Btn("Open folder", () => Process.Start("explorer.exe", _rt.Store.Folder)))), "All profiles"),
+                        Ui.Btn("Open folder", () => Process.Start("explorer.exe", _rt.Store.Folder))),
+                    PinStatus()), "All profiles"),
                 Ui.Card(Ui.Stack(
                     Ui.Labeled("Name", name),
                     Ui.Enum("Virtual controller", () => P.Output, v => P.Output = v, null,

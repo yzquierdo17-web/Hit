@@ -16,6 +16,8 @@ PrivilegesRequired=lowest
 OutputDir=..\out
 OutputBaseFilename=SpartanControllerPro-setup
 SetupIconFile=..\src\Hilt.App\Assets\spartan.ico
+; Makes Windows refresh its icon cache after install, so shortcuts/taskbar pins pick up the new icon
+ChangesAssociations=yes
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -40,9 +42,9 @@ Type: files; Name: "{userdesktop}\Hilt.lnk"
 Type: filesandordirs; Name: "{userprograms}\Hilt"
 
 [Icons]
-Name: "{group}\Spartan Controller Pro"; Filename: "{app}\Hilt.exe"
+Name: "{group}\Spartan Controller Pro"; Filename: "{app}\Hilt.exe"; IconFilename: "{app}\Hilt.exe"
 Name: "{group}\Uninstall Spartan Controller Pro"; Filename: "{uninstallexe}"
-Name: "{userdesktop}\Spartan Controller Pro"; Filename: "{app}\Hilt.exe"; Tasks: desktopicon
+Name: "{userdesktop}\Spartan Controller Pro"; Filename: "{app}\Hilt.exe"; IconFilename: "{app}\Hilt.exe"; Tasks: desktopicon
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Hilt"; ValueData: """{app}\Hilt.exe"" --minimized"; Flags: uninsdeletevalue; Tasks: autostart

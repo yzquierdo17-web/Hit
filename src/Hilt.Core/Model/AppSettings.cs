@@ -23,6 +23,11 @@ public sealed class AppSettings
     public bool PaddleKeyCapture { get; set; } = true;
     public string? PreferredDevicePath { get; set; }
     public bool AutoSwitchProfiles { get; set; } = true;
+    /// <summary>
+    /// Profile you made active yourself. While set, it stays active whatever window is in front (no switching by game)
+    /// until you pick another profile or choose "Switch by game". Empty = switch automatically by game.
+    /// </summary>
+    public string PinnedProfile { get; set; } = "";
     public string LastProfile { get; set; } = "Default";
     public bool StartMinimized { get; set; }
     public bool StartWithWindows { get; set; }

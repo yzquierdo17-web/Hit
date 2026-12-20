@@ -745,5 +745,18 @@ T("session coach compares a match with your best and names what changed", () =>
     True(SessionCoach.Compare(last, new List<MatchReport> { last })[0].StartsWith("Play"), "needs history");
 });
 
+T("a profile you make active stays active when other windows come to the front", () =>
+{
+    var dir = Path.Combine(Path.GetTempPath(), "hilt-pin-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+    var store = new ProfileStore(dir); store.Load();
+    var settings = new AppSettings { AutoSwitchProfiles = true };
+    var rt = new Hilt.Platform.HiltRuntime(settings, store, _ => null);
+    var pick = store.Profiles.First(p => p.Name == "DualSense");
+    rt.SelectProfile(pick);
+    True(rt.Pinned && settings.PinnedProfile == "DualSense", "pinned on Make active");
+    rt.AutoByGame(); True(!rt.Pinned, "switch-by-game clears the pin");
+    Directory.Delete(dir, true);
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

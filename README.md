@@ -4,6 +4,10 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.1.1
+- **Profiles stay put**: a profile you make active stays active when you switch windows or start a game (📌). Use "Switch profiles by game instead" on the Profiles page for automatic switching.
+- Installer refreshes Windows' icon cache so shortcuts and taskbar pins show the new icon.
+
 ## New in 2.1
 - **New name and icon**: Spartan Controller Pro, with its own helmet icon on the window, taskbar, tray, desktop/Start shortcuts and installer.
 
