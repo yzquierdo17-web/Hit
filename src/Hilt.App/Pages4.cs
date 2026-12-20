@@ -41,7 +41,7 @@ public sealed partial class Pages
             Ui.Slider("Crosshair speed (px/s)", () => _trainer.Speed, v => { _trainer.Speed = v; _rt.Settings.TrainerSpeed = v; _win.MarkSettingsChanged(); }, 300, 2500, 10, "0",
                 "How fast the crosshair moves at full stick. Match it roughly to how fast your in-game camera turns.", app: true),
             Ui.Labeled("Recoil pattern", Ui.Combo(Hilt.Core.Features.RecoilPattern.All.Select(x => x.Name).ToList(), _recoilPick, i => _recoilPick = i)),
-            Ui.Note("Recoil drill: practise the pull-down yourself. Hold fire (RB) and keep the crosshair on the target with your right stick. Hilt never moves your aim in game — this builds the muscle memory."),
+            Ui.Note("Recoil drill: practise the pull-down yourself. Hold fire (RB) and keep the crosshair on the target with your right stick. Spartan never moves your aim in game — this builds the muscle memory."),
             _trainerStatus,
             _trainer,
             AnalysisCard(),
@@ -188,7 +188,7 @@ public sealed partial class Pages
                     new TextBlock { Text = r.Summary, Foreground = Ui.Text, FontWeight = FontWeights.SemiBold },
                     new TextBlock { Text = $"avg ADS {r.AvgAdsSeconds:0.00}s · right-stick activity while aiming {r.RightStickActivity * 100:0}% · finest movement {r.SmallestMovement * 100:0.0}%", Foreground = Ui.Dim, FontSize = 11 }),
             });
-        if (reports.Count == 0) list.Children.Add(Ui.Note("No reports yet. Play a match with a game that has a Hilt profile (CoD is set up already) and a report appears when you stop playing."));
+        if (reports.Count == 0) list.Children.Add(Ui.Note("No reports yet. Play a match with a game that has a Spartan profile (CoD is set up already) and a report appears when you stop playing."));
         var tips = ReportStore.Coach(reports);
         return Scroll(Ui.Stack(
             Ui.H1("Match reports"),
@@ -209,7 +209,7 @@ public sealed partial class Pages
         string trk = double.IsNaN(pct) ? "—" : pct.ToString("0") + "%";
         _sessionLive.Text = _rt.Sessions.Active
             ? $"● Recording session — {s.Foreground} · tracking while aiming {trk}"
-            : "Not in a game with a Hilt profile. A session starts automatically when one is in front.";
+            : "Not in a game with a Spartan profile. A session starts automatically when one is in front.";
     }
 
     // ===================================================================== AUDIO (Equalizer APO)
@@ -225,7 +225,7 @@ public sealed partial class Pages
         void ApplyNow()
         {
             var (ok, needs, msg) = EqualizerApo.Apply(Current());
-            if (needs && MessageBox.Show(msg + "\n\nAllow it now? Windows will ask for admin permission once.", "Hilt", MessageBoxButton.YesNo) == MessageBoxResult.Yes && EqualizerApo.GrantAccess())
+            if (needs && MessageBox.Show(msg + "\n\nAllow it now? Windows will ask for admin permission once.", "Spartan Controller Pro", MessageBoxButton.YesNo) == MessageBoxResult.Yes && EqualizerApo.GrantAccess())
                 (ok, _, msg) = EqualizerApo.Apply(Current());
             status.Text = (ok ? "✔ " : "✖ ") + msg; status.Foreground = ok ? Ui.Good : Ui.Warn;
             if (ok) { st.AudioEnabled = true; _win.MarkSettingsChanged(); }
@@ -235,7 +235,7 @@ public sealed partial class Pages
         return Scroll(Ui.Stack(
             Ui.H1("Audio"),
             Ui.Note("Footstep-focused EQ for your headphones/IEMs, applied system-wide through Equalizer APO (free). " +
-                    "Each Hilt profile can switch its own audio preset — CoD and Delta Force get footsteps, everything else stays normal."),
+                    "Each Spartan profile can switch its own audio preset — CoD and Delta Force get footsteps, everything else stays normal."),
             Ui.Card(Ui.Stack(
                 Ui.Label(installed ? "✔ Equalizer APO found" : "✖ Equalizer APO not installed"),
                 installed ? Ui.Note("In Equalizer APO's Configurator, make sure your headphones/IEM output is ticked.") : Ui.Note("Install it, tick your headphones in its Configurator, reboot, then come back."),
@@ -319,7 +319,7 @@ public sealed partial class Pages
                 Ui.Btn("Back up now", () => { status.Text = _win.BackupNow(); }, primary: true),
                 Ui.Btn("Restore…", () =>
                 {
-                    var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Hilt backup|Hilt-backup-*.zip", InitialDirectory = Directory.Exists(st.BackupFolder) ? st.BackupFolder : null };
+                    var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Spartan backup|Hilt-backup-*.zip", InitialDirectory = Directory.Exists(st.BackupFolder) ? st.BackupFolder : null };
                     if (dlg.ShowDialog() != true || !_win.ConfirmLeaveEdits()) return;
                     int n = Backups.Restore(dlg.FileName, _rt.Store.Folder);
                     _rt.Store.Load(); _win.BeginEdit(_rt.Store.Profiles.FirstOrDefault(p => p.Name == _rt.Active.Name) ?? _rt.Store.Profiles[0]); _win.Rebuild();
@@ -329,7 +329,7 @@ public sealed partial class Pages
             status,
             Ui.H2("GitHub backup (optional)"),
             Ui.Note("Saves all profiles to a secret GitHub Gist. Create a token at github.com → Settings → Developer settings → Personal access tokens with only the \"gist\" permission, then paste it here. " +
-                    "Hilt encrypts it for your Windows account; it never leaves this PC except to talk to GitHub."),
+                    "Spartan encrypts it for your Windows account; it never leaves this PC except to talk to GitHub."),
             Ui.Labeled("GitHub token", tokenBox),
             Ui.Row(
                 Ui.Btn("Save token", () =>
@@ -354,7 +354,7 @@ public sealed partial class Pages
     private UIElement HotkeysCard() => Ui.Card(Ui.Stack(
         Ui.Check("Keyboard shortcuts (work while a game is in front)", () => _rt.Settings.HotkeysEnabled, v => { _rt.Settings.HotkeysEnabled = v; _win.MarkSettingsChanged(); _win.RegisterHotkeys(); }, app: true),
         Ui.Note("Ctrl+Alt+PageUp / PageDown — next / previous profile\nCtrl+Alt+G — gyro on/off\nCtrl+Alt+P — sniper mode\nCtrl+Alt+T — turbo on/off\n" +
-                "Ctrl+Alt+O — send to games on/off\nCtrl+Alt+H — show / hide Hilt\nCtrl+Alt+E — end session (save match report)\nCtrl+Alt+W — next weapon\nCtrl+Alt+M — mini status widget")), "Hotkeys");
+                "Ctrl+Alt+O — send to games on/off\nCtrl+Alt+H — show / hide Spartan\nCtrl+Alt+E — end session (save match report)\nCtrl+Alt+W — next weapon\nCtrl+Alt+M — mini status widget")), "Hotkeys");
 
     private UIElement OverlayCard()
     {

@@ -19,8 +19,8 @@ public static class AimAssist
             ? new(true, $"Right stick deadzone {r.InnerDeadzone:0.00} — small aim corrections reach the game.")
             : new(false, $"Right stick deadzone {r.InnerDeadzone:0.00} is large: small tracking movements are dropped, so rotational aim assist kicks in less. Try ≤ 0.05 (TMR sticks rarely need more)."));
         list.Add(r.Curve == CurveKind.Linear || !gameUsesDynamicCurve
-            ? new(true, "Right stick curve is Linear in Hilt — the game's Dynamic curve is the only curve applied.")
-            : new(false, $"Right stick curve is {r.Curve} in Hilt AND Dynamic in game — two curves stack and make small movements too slow. Set Hilt to Linear."));
+            ? new(true, "Right stick curve is Linear in Spartan — the game's Dynamic curve is the only curve applied.")
+            : new(false, $"Right stick curve is {r.Curve} in Spartan AND Dynamic in game — two curves stack and make small movements too slow. Set Spartan to Linear."));
         list.Add(r.AntiShake <= 1.5f && (r.RcFilterHz == 0 || r.RcFilterHz >= 40)
             ? new(true, "No heavy smoothing on the right stick — no added aim delay.")
             : new(false, "Right stick smoothing (anti-shake/RC filter) is heavy and adds delay to aim. Keep anti-shake ≤ 1.5 and RC filter off or ≥ 40 Hz."));
@@ -67,7 +67,7 @@ public static class AimAssist
         ("Left / right trigger deadzone", "0 / 0"),
         ("Vibration / trigger effect", "Off / Off"),
         ("Button layout", "Default (paddles do jump and crouch)"),
-        ("Trigger flip", "Off if you aim on LT/RT · On if you aim with LB and fire with RB (then turn on \"I aim with LB\" in Hilt)"),
+        ("Trigger flip", "Off if you aim on LT/RT · On if you aim with LB and fire with RB (then turn on \"I aim with LB\" in Spartan)"),
         ("Sprint assist", "On, delay 0, sideways + backward On"),
         ("Mantle / crouch assist", "Off / Off"),
         ("Slide/dive behavior", "Hybrid"),

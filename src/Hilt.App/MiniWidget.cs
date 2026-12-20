@@ -28,7 +28,7 @@ public sealed class MiniWidget : Window
     public MiniWidget(HiltRuntime rt, Action openMain)
     {
         _rt = rt; _openMain = openMain;
-        Title = "Hilt mini"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
+        Title = "Spartan mini"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
         Topmost = true; ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; ShowActivated = false;
 
         _pad = new Button { Padding = new Thickness(8, 2, 8, 3), Margin = new Thickness(12, 0, 0, 0), FontSize = 11.5, Focusable = false, ToolTip = "Send to games on/off (Ctrl+Alt+O)" };
@@ -42,7 +42,7 @@ public sealed class MiniWidget : Window
         {
             Background = new SolidColorBrush(Color.FromArgb(0xF0, 0x16, 0x17, 0x1F)), BorderBrush = Ui.Line, BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 6, 6), Child = row,
-            ToolTip = "Drag to move · double-click to open Hilt",
+            ToolTip = "Drag to move · double-click to open Spartan",
         };
 
         MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) _openMain(); else try { DragMove(); } catch { } };

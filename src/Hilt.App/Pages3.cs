@@ -74,7 +74,7 @@ public sealed partial class Pages
                     new TextBlock { Text = c.Text, Foreground = c.Ok ? Ui.Dim : Ui.Text, TextWrapping = TextWrapping.Wrap, MaxWidth = 560 },
                 },
             });
-        var checkCard = Ui.Card(checks, "Hilt settings check");
+        var checkCard = Ui.Card(checks, "Spartan settings check");
 
         // In-game settings
         var grid = new Grid { Margin = new Thickness(0, 4, 0, 0) };
@@ -90,7 +90,7 @@ public sealed partial class Pages
             grid.Children.Add(a); grid.Children.Add(b); r++;
         }
         var inGame = Ui.Card(Ui.Stack(
-            Ui.Note("Set these in Warzone / Black Ops 7: Settings → Controller. Hilt handles stick deadzones, so keep the in-game minimums at 0 unless a stick drifts."),
+            Ui.Note("Set these in Warzone / Black Ops 7: Settings → Controller. Spartan handles stick deadzones, so keep the in-game minimums at 0 unless a stick drifts."),
             grid,
             Ui.Btn("Copy list", () => { Clipboard.SetText(string.Join("\n", AimAssist.InGame.Select(x => $"{x.Setting}: {x.Value}"))); _win.Notify("In-game settings copied"); })),
             "In-game settings");
@@ -101,7 +101,7 @@ public sealed partial class Pages
                 Ui.Note("• Trigger switches on the back: RT in short-travel/microswitch mode for fire, LT in Hall mode."),
                 Ui.Note("• Leadjoy app: jitter filter and smoothing OFF; profile in X-input mode."),
                 Ui.Note("• Keep the right thumb moving on targets. Strafing with only the left stick gives less rotational aim assist."),
-                Ui.Note("• Aiming on LT: Hilt's LT reaches 100% at 40% travel and RT fires at 4%. Aiming on LB / firing on RB: bumpers are already instant, nothing to tune — keep Trigger Flip on in Warzone.")), "Pro tips")));
+                Ui.Note("• Aiming on LT: Spartan's LT reaches 100% at 40% travel and RT fires at 4%. Aiming on LB / firing on RB: bumpers are already instant, nothing to tune — keep Trigger Flip on in Warzone.")), "Pro tips")));
     }
 
     private static T Dock<T>(T e, System.Windows.Controls.Dock d) where T : UIElement { DockPanel.SetDock(e, d); return e; }

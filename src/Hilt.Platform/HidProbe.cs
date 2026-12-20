@@ -84,7 +84,7 @@ public static class HidProbe
         if (h.IsInvalid) return $"Could not open (error {Marshal.GetLastWin32Error()}). Some interfaces are locked by Windows (keyboards/mice) — that's normal.";
         using var fs = new FileStream(h, FileAccess.Read, Math.Max(1, d.InLen), isAsync: true);
         using var log = new StreamWriter(file, append: false);
-        await log.WriteLineAsync($"# Hilt HID capture  {DateTime.Now:s}  {d}");
+        await log.WriteLineAsync($"# Spartan HID capture  {DateTime.Now:s}  {d}");
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var buf = new byte[Math.Max(1, d.InLen)]; int count = 0;
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);

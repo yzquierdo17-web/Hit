@@ -204,7 +204,7 @@ public sealed class RemoteServer : IDisposable
     public void Dispose() { _cts?.Cancel(); try { _listener?.Stop(); } catch { } }
 
     private const string OverlayPage = """
-<!doctype html><html><head><meta charset="utf-8"><title>Hilt overlay</title>
+<!doctype html><html><head><meta charset="utf-8"><title>Spartan overlay</title>
 <style>html,body{margin:0;background:transparent;overflow:hidden;font-family:Segoe UI,sans-serif}</style></head><body>
 <canvas id="c" width="420" height="170"></canvas>
 <script>
@@ -225,7 +225,7 @@ poll();draw();
 """;
 
     private const string Page = """
-<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hilt remote</title>
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spartan remote</title>
 <style>
 body{background:#121218;color:#E8E8F0;font-family:system-ui,sans-serif;margin:0;padding:16px}
 h1{color:#9B5CFF;font-size:22px;margin:0 0 4px} .dim{color:#9090A8;font-size:13px}
@@ -235,7 +235,7 @@ button,select,input{font:inherit;color:#E8E8F0;background:#262634;border:1px sol
 .big{font-size:28px;font-weight:600}
 </style></head><body>
 <h1>HILT</h1><div class="dim">Saber Plus remote</div>
-<div id="login" class="card"><div>Enter the PIN shown in Hilt → Setup → Phone remote</div><input id="pin" inputmode="numeric" maxlength="6"><button onclick="savePin()">Connect</button><div id="err" class="dim"></div></div>
+<div id="login" class="card"><div>Enter the PIN shown in Spartan → Setup → Phone remote</div><input id="pin" inputmode="numeric" maxlength="6"><button onclick="savePin()">Connect</button><div id="err" class="dim"></div></div>
 <div id="app" style="display:none">
  <div class="card"><div class="dim" id="dev">—</div><div class="big" id="bat">—</div><div class="dim" id="game"></div></div>
  <div class="card"><div class="dim">Profile</div><select id="prof" onchange="act('profile',this.value)"></select></div>

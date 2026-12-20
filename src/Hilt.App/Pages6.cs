@@ -23,7 +23,7 @@ public sealed partial class Pages
     {
         return Scroll(Ui.Stack(
             Ui.H1("Pro Tuner"),
-            Ui.Note("Four steps to the best setup your controller can physically give you: measure your sticks, shape your curves, prove which setup you actually aim better with, then match Warzone's settings so they don't fight Hilt."),
+            Ui.Note("Four steps to the best setup your controller can physically give you: measure your sticks, shape your curves, prove which setup you actually aim better with, then match Warzone's settings so they don't fight Spartan."),
             CalibrateCard(),
             CurveCard(),
             ABCard(),
@@ -155,7 +155,7 @@ public sealed partial class Pages
         int pick = 0;
         var combo = Ui.Combo(options.Select(o => o.Name).ToList(), options.Count > 0 ? 0 : -1, i => pick = i, 340);
         _abStatus = new TextBlock { Foreground = Ui.Text, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 6),
-                                    Text = "6 short tracking rounds. Hilt secretly switches between your current profile (A) and the one you pick (B), so you can't favour either. Your scores decide. Tuning your aiming feel? Hold LB through every round." };
+                                    Text = "6 short tracking rounds. Spartan secretly switches between your current profile (A) and the one you pick (B), so you can't favour either. Your scores decide. Tuning your aiming feel? Hold LB through every round." };
         _abResult = new StackPanel();
         _abTrainer = new TrainerView { Speed = _rt.Settings.TrainerSpeed, Duration = 20, Height = 300 };
         _abTrainer.Scored += OnAbScored;
@@ -255,8 +255,8 @@ public sealed partial class Pages
         int conflicts = items.Count(i => i.Level == WarzoneMatch.Level.Conflict), checks = items.Count(i => i.Level == WarzoneMatch.Level.Check);
         var head = new TextBlock
         {
-            Text = conflicts > 0 ? $"✖ {conflicts} setting{(conflicts == 1 ? "" : "s")} will fight Hilt — fix these first." :
-                   checks > 0 ? $"Pairs well. {checks} Hilt setting{(checks == 1 ? "" : "s")} worth a look." : "✔ Hilt and Warzone are matched.",
+            Text = conflicts > 0 ? $"✖ {conflicts} setting{(conflicts == 1 ? "" : "s")} will fight Spartan — fix these first." :
+                   checks > 0 ? $"Pairs well. {checks} Spartan setting{(checks == 1 ? "" : "s")} worth a look." : "✔ Spartan and Warzone are matched.",
             Foreground = conflicts > 0 ? Ui.Bad : checks > 0 ? Ui.Warn : Ui.Good, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 8),
         };
         return Ui.Card(Ui.Stack(
@@ -299,7 +299,7 @@ public sealed partial class Pages
                 g.Children.Add(name); g.Children.Add(bar); g.Children.Add(ms);
                 body.Children.Add(g);
             }
-            body.Children.Add(Ui.Note("Orange = Hilt settings you can trim. Teal = hardware and processing. The game itself adds its own frame time on top; play at a high, stable FPS."));
+            body.Children.Add(Ui.Note("Orange = Spartan settings you can trim. Teal = hardware and processing. The game itself adds its own frame time on top; play at a high, stable FPS."));
         }
         Fill();
         var log = Ui.Note("");

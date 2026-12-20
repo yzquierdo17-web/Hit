@@ -210,7 +210,7 @@ public sealed class HiltRuntime : IDisposable
         Hook.SetMap(Settings.PaddleKeys);
         if (Settings.PaddleKeyCapture) Hook.Start();
         _run = true;
-        _thread = new Thread(Loop) { IsBackground = true, Name = "Hilt engine", Priority = ThreadPriority.Highest };
+        _thread = new Thread(Loop) { IsBackground = true, Name = "Spartan engine", Priority = ThreadPriority.Highest };
         _thread.Start();
         StartRemote();
     }
@@ -265,7 +265,7 @@ public sealed class HiltRuntime : IDisposable
     {
         var s = Snapshot; var d = s.Device; var b = Battery;
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"Hilt {typeof(HiltRuntime).Assembly.GetName().Version}  ·  {DateTime.Now:s}  ·  Windows {Environment.OSVersion.Version}");
+        sb.AppendLine($"Spartan {typeof(HiltRuntime).Assembly.GetName().Version}  ·  {DateTime.Now:s}  ·  Windows {Environment.OSVersion.Version}");
         sb.AppendLine($"Profile: {s.Profile}  ·  output type {Engine.Profile.Output}  ·  send to games: {Settings.OutputEnabled}  ·  auto-switch: {Settings.AutoSwitchProfiles}");
         sb.AppendLine($"Virtual pad: {(s.OutputOn ? "ON" : "OFF")}  ·  {(_pad != null ? $"{_pad.Type}, XInput slot {(_pad.UserIndex >= 0 ? (_pad.UserIndex + 1).ToString() : "unknown")}" : "none")}  ·  status: {s.Status}");
         sb.AppendLine($"Controller: {(d == null ? "none" : $"{d.Name} [{d.Vendor:X4}:{d.Product:X4}] mode {d.Mode}, gyro {d.HasGyro}")}  ·  read via {Source.Backend}  ·  virtual slot {(Source.VirtualKnown ? (Source.VirtualSlot >= 0 ? (Source.VirtualSlot + 1).ToString() : "none") : "probing")}");
@@ -331,7 +331,7 @@ public sealed class HiltRuntime : IDisposable
         if (Environment.TickCount64 > _probeUntil)
         {
             Source.VirtualKnown = true; Source.VirtualSlot = -1;
-            _status = "Couldn't tell which X-input slot is Hilt's virtual pad — pick your controller on the Dashboard.";
+            _status = "Couldn't tell which X-input slot is Spartan's virtual pad — pick your controller on the Dashboard.";
             Notice?.Invoke(_status);
         }
 

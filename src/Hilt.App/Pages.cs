@@ -72,13 +72,13 @@ public sealed partial class Pages
             _win.Notify(res.Split('\n')[0]);
         }, primary: true);
         var fixCard = Ui.Card(Ui.Stack(hideStatus, fixBtn,
-            Ui.Note("Games must see only Hilt's virtual controller. If they also see your real controller, Warzone takes one input and then stops responding. " +
-                    "This hides your real controller (Saber, DualSense, DS4 or Switch) and keeps Hilt's visible. Restart the game afterwards.")), "Games see the right controller?");
+            Ui.Note("Games must see only Spartan's virtual controller. If they also see your real controller, Warzone takes one input and then stops responding. " +
+                    "This hides your real controller (Saber, DualSense, DS4 or Switch) and keeps Spartan's visible. Restart the game afterwards.")), "Games see the right controller?");
         System.Threading.Tasks.Task.Run(() => { try { return HidHide.Check(); } catch { return null; } }).ContinueWith(t => _win.Dispatcher.InvokeAsync(() =>
         {
             var st = t.Result;
             if (st == null) { hideStatus.Text = "Couldn't check HidHide."; return; }
-            hideStatus.Text = st.Good ? "✔ Games see only Hilt's controller." : (st.Installed ? "⚠ " + st.Summary : "⚠ HidHide isn't installed — games will see two controllers. Setup → Get HidHide.");
+            hideStatus.Text = st.Good ? "✔ Games see only Spartan's controller." : (st.Installed ? "⚠ " + st.Summary : "⚠ HidHide isn't installed — games will see two controllers. Setup → Get HidHide.");
             hideStatus.Foreground = st.Good ? Ui.Good : Ui.Warn;
         }));
 
@@ -224,7 +224,7 @@ public sealed partial class Pages
                         {
                             if (Sel() is not { } p || _rt.Store.Profiles.Count <= 1) return;
                             if (p == _rt.Active) { _win.Notify("Make another profile active before deleting this one"); return; }
-                            if (MessageBox.Show($"Delete \"{p.Name}\"?", "Hilt", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+                            if (MessageBox.Show($"Delete \"{p.Name}\"?", "Spartan Controller Pro", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
                             _rt.Store.Delete(p); if (p.Name == _win.EditingOf) _win.BeginEdit(_rt.Active); _win.Rebuild();
                         }),
                         Ui.Btn("Import…", Import), Ui.Btn("Export…", Export),
@@ -246,7 +246,7 @@ public sealed partial class Pages
                     Ui.Slider("Light motor", () => P.Rumble.HighFreqScale, v => P.Rumble.HighFreqScale = v, 0, 2, 0.05),
                     Ui.Check("Buzz on profile/layer change", () => P.Rumble.Feedback, v => P.Rumble.Feedback = v),
                     Ui.H2("Light (DS4 mode only)"),
-                    Ui.Check("Set light colour from Hilt", () => P.Light.Enabled, v => P.Light.Enabled = v),
+                    Ui.Check("Set light colour from Spartan", () => P.Light.Enabled, v => P.Light.Enabled = v),
                     Ui.Slider("Red", () => P.Light.R, v => P.Light.R = (byte)v, 0, 255, 1, "0"),
                     Ui.Slider("Green", () => P.Light.G, v => P.Light.G = (byte)v, 0, 255, 1, "0"),
                     Ui.Slider("Blue", () => P.Light.B, v => P.Light.B = (byte)v, 0, 255, 1, "0")), $"Editing: {P.Name}"),
@@ -258,7 +258,7 @@ public sealed partial class Pages
 
     private void Import()
     {
-        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Hilt profile (*.json)|*.json" };
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Spartan profile (*.json)|*.json" };
         if (dlg.ShowDialog() != true) return;
         try
         {
@@ -271,7 +271,7 @@ public sealed partial class Pages
 
     private void Export()
     {
-        var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "Hilt profile (*.json)|*.json", FileName = P.Name + ".json" };
+        var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "Spartan profile (*.json)|*.json", FileName = P.Name + ".json" };
         if (dlg.ShowDialog() == true) File.WriteAllText(dlg.FileName, ProfileStore.Serialize(P));
     }
 
@@ -314,7 +314,7 @@ public sealed partial class Pages
 
         return Scroll(Ui.Stack(
             Ui.H1("Buttons"),
-            Ui.Note("Every button can be a controller button, a key combo, a mouse button, a macro, a layer shift, or a Hilt action — with separate tap / hold / double-tap actions, turbo and toggle. " +
+            Ui.Note("Every button can be a controller button, a key combo, a mouse button, a macro, a layer shift, or a Spartan action — with separate tap / hold / double-tap actions, turbo and toggle. " +
                     "To make a shift layer: set a button's action to \"Layer\" (hold) or \"Layer Toggle\", then edit Layer 1."),
             Ui.Labeled("Editing layer", layerPick),
             Wrap(Ui.Card(list, "Source"), Ui.Card(editorHost, "Action"))));
@@ -432,7 +432,7 @@ public sealed partial class Pages
         _curves.Clear();
         return Scroll(Ui.Stack(Ui.H1("Sticks"),
             Ui.Note("The Saber Plus JS13 Pro TMR sticks barely drift, so you can run a much smaller deadzone than stock. Use the Tester page to measure yours and auto-calibrate. " +
-                    "For CoD, set the in-game deadzone to 0 so Hilt's settings are the only ones applied."),
+                    "For CoD, set the in-game deadzone to 0 so Spartan's settings are the only ones applied."),
             Ui.Card(AimAssistCard(), "Aim assist (Warzone / CoD)"),
             Wrap(StickCard("Left stick", P.LeftStick, true), StickCard("Right stick", P.RightStick, false), AimCard(), SniperCard(), WeaponsCard())));
     }
@@ -699,8 +699,8 @@ public sealed partial class Pages
         return Scroll(Ui.Stack(Ui.H1("Setup"),
             Ui.Card(Ui.Stack(
                 Ui.Check("Background checks (warn if Warzone could break)", () => st.Guardian, v => { st.Guardian = v; _win.MarkSettingsChanged(); }, app: true),
-                Ui.Check("Fix hiding automatically when Hilt starts", () => st.AutoRepairAtStartup, v => { st.AutoRepairAtStartup = v; _win.MarkSettingsChanged(); }, app: true),
-                Ui.Note("Every 30 seconds Hilt checks that games can't see your real controller and that no other controller app has started, and tells you over the game if something changes. Repairs only happen when Hilt starts, never mid-match, because Windows asks permission."),
+                Ui.Check("Fix hiding automatically when Spartan starts", () => st.AutoRepairAtStartup, v => { st.AutoRepairAtStartup = v; _win.MarkSettingsChanged(); }, app: true),
+                Ui.Note("Every 30 seconds Spartan checks that games can't see your real controller and that no other controller app has started, and tells you over the game if something changes. Repairs only happen when Spartan starts, never mid-match, because Windows asks permission."),
                 Ui.Check("Mini status widget", () => st.MiniWidget, v => _win.ToggleMini(v), app: true),
                 Ui.Note("Always-on-top bar with connection, profile, battery and engine speed. Ctrl+Alt+M shows/hides it. Works over borderless/windowed games (Warzone: Display Mode → Fullscreen Borderless).")), "Protection & widget"),
             Wrap(
@@ -715,11 +715,11 @@ public sealed partial class Pages
                         hideLog.Text = d == null ? "Connect the controller first." : HidHide.HideController(d.Path);
                     }, hidhide),
                     hideLog,
-                    Ui.Note("Without HidHide a game sees two controllers (your real controller and Hilt's virtual one). CoD usually reads both and inputs double up. " +
-                            "Steam: turn OFF Steam Input for the game, or it will remap Hilt's pad again.")), "Drivers"),
+                    Ui.Note("Without HidHide a game sees two controllers (your real controller and Spartan's virtual one). CoD usually reads both and inputs double up. " +
+                            "Steam: turn OFF Steam Input for the game, or it will remap Spartan's pad again.")), "Drivers"),
                 Ui.Card(Ui.Stack(
                     Ui.Note("X-input has no back/extra buttons, so the Saber Plus can't send them to Windows as gamepad buttons. Fix: in the Leadjoy PC app, set " +
-                            "the two back buttons and two top buttons to keyboard keys F13–F16 (keys no real keyboard has). Hilt catches those keys, hides them, and turns them into real buttons you can map here."),
+                            "the two back buttons and two top buttons to keyboard keys F13–F16 (keys no real keyboard has). Spartan catches those keys, hides them, and turns them into real buttons you can map here."),
                     Ui.Check("Capture paddle keys", () => st.PaddleKeyCapture, v => { st.PaddleKeyCapture = v; if (v) _rt.Hook.Start(); else _rt.Hook.Dispose(); st.Save(); }, app: true),
                     keyRows, learnTarget), "Back & extra buttons"),
                 Ui.Card(RemoteCard(), "Phone remote"),
@@ -733,11 +733,11 @@ public sealed partial class Pages
                     Ui.Check("1 ms timer (steadier 1000 Hz, restart to apply)", () => st.HighPrecisionTimer, v => { st.HighPrecisionTimer = v; st.Save(); }, app: true)), "App"),
                 Ui.Card(Ui.Stack(
                     Ui.Note("• X-input — default, most compatible. No gyro to Windows.\n" +
-                            "• Switch — hold the mode combo from the Leadjoy manual. Native 6-axis gyro reaches Hilt. Best for gyro aim.\n" +
+                            "• Switch — hold the mode combo from the Leadjoy manual. Native 6-axis gyro reaches Spartan. Best for gyro aim.\n" +
                             "• DS4 — PlayStation mode; gyro + light bar. Good alternative.\n" +
                             "• D-input — hold X + Home while powering on.\n" +
                             "Wired and 2.4G (R10 dongle) run at 1000 Hz; Bluetooth at 125 Hz. Use wired or 2.4G for shooters.\n" +
-                            "Profiles stored on the controller and firmware updates still use the official Leadjoy app — Hilt works on top of whatever the controller sends.")), "Controller modes"))));
+                            "Profiles stored on the controller and firmware updates still use the official Leadjoy app — Spartan works on top of whatever the controller sends.")), "Controller modes"))));
     }
 
     private TextBox? _learnBox; private Btn _learnBtn = Btn.None; private TextBlock? _learnText;
@@ -772,7 +772,7 @@ public sealed partial class Pages
         string LogDir() { var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Hilt", "hid-logs"); Directory.CreateDirectory(d); return d; }
 
         return Scroll(Ui.Stack(Ui.H1("HID lab"),
-            Ui.Note("For tinkering: see every interface the Saber Plus / R10 dongle exposes, and record raw reports. Read-only — Hilt never writes to the controller here. " +
+            Ui.Note("For tinkering: see every interface the Saber Plus / R10 dongle exposes, and record raw reports. Read-only — Spartan never writes to the controller here. " +
                     "Vendor-specific interfaces (page FF00+) are where the Leadjoy app sends settings. See docs/PROTOCOL.md for the reverse-engineering workflow."),
             Ui.Card(list, "HID interfaces"),
             Wrap(

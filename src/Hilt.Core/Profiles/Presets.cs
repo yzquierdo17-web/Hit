@@ -29,7 +29,7 @@ public static class Presets
         {
             Name = "Call of Duty (BO6 / MW4 / Warzone)",
             Games = { "cod.exe", "BlackOps6.exe", "cod24-cod.exe", "ModernWarfare*.exe" },
-            Notes = "Set in-game stick deadzone min to 0 and response curve to Dynamic — Hilt stays Linear so curves don't stack. Back L = Jump, Back R = Crouch/Slide, " +
+            Notes = "Set in-game stick deadzone min to 0 and response curve to Dynamic — Spartan stays Linear so curves don't stack. Back L = Jump, Back R = Crouch/Slide, " +
                     "Top L = Tactical sprint (L3), Top R = Melee (R3). Hair-trigger fire, fast ADS. Hold Back R for 0.4s = Ping (D-pad up). Slide-cancel macro included (assign it to any button).",
             LeftStick = { InnerDeadzone = 0.03f, Shape = DeadzoneShape.ScaledRadial, Curve = CurveKind.Linear, SnapbackGuard = true },
             RightStick = { InnerDeadzone = 0.03f, Shape = DeadzoneShape.ScaledRadial, Curve = CurveKind.Linear },

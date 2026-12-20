@@ -39,7 +39,7 @@ public sealed class PaddleKeyHook : IDisposable
             while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0) { }
             if (_hook != IntPtr.Zero) UnhookWindowsHookEx(_hook);
             _hook = IntPtr.Zero;
-        }) { IsBackground = true, Name = "Hilt paddle hook", Priority = ThreadPriority.Highest };
+        }) { IsBackground = true, Name = "Spartan paddle hook", Priority = ThreadPriority.Highest };
         _thread.Start();
         ready.Wait(2000);
     }

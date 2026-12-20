@@ -30,7 +30,7 @@ public sealed partial class Pages
         var profiles = _rt.Store.Profiles;
 
         return Scroll(Ui.Stack(
-            Ui.H1("Welcome to Hilt"),
+            Ui.H1("Welcome to Spartan"),
             Ui.Note("Five quick steps. Everything here can be changed later on the other pages."),
             Ui.Card(Ui.Stack(_wDrivers,
                 Ui.Row(Ui.Btn("Get ViGEmBus", () => OpenUrl("https://github.com/nefarius/ViGEmBus/releases/latest")),
@@ -78,7 +78,7 @@ public sealed partial class Pages
                 Ui.Btn("Undo last Apply", () => { if (_win.Pending) { _win.Notify("Discard or apply your current changes first"); return; } _win.UndoApply(); }),
                 Ui.Btn("Revert to when opened", () =>
                 {
-                    if (MessageBox.Show("Go back to how this profile was when you opened it? This applies immediately.", "Hilt", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                    if (MessageBox.Show("Go back to how this profile was when you opened it? This applies immediately.", "Spartan Controller Pro", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
                         _win.RevertToOpened();
                 }),
                 Ui.Btn("What changed?", () =>
@@ -107,7 +107,7 @@ public sealed partial class Pages
                         _rt.Store.Profiles.Add(p); _rt.Store.Save(p); _win.EditProfile(p);
                         _win.Notify($"Added profile \"{p.Name}\"");
                     }
-                    catch (Exception e) { MessageBox.Show("That code didn't work: " + e.Message, "Hilt"); }
+                    catch (Exception e) { MessageBox.Show("That code didn't work: " + e.Message, "Spartan Controller Pro"); }
                 })));
     }
 
@@ -138,11 +138,11 @@ public sealed partial class Pages
         }
         Fill();
         return Ui.Stack(
-            Ui.Note("In current CoD, rotational aim assist only reaches full strength while your right stick is giving tracking input. Hilt's job is to get every small " +
+            Ui.Note("In current CoD, rotational aim assist only reaches full strength while your right stick is giving tracking input. Spartan's job is to get every small " +
                     "right-stick movement to the game cleanly, with no added delay or stacked curves. It doesn't add aim help of its own, and it won't run stick-jitter " +
                     "scripts — Activision bans those."),
             review,
-            Ui.Slider("In-game Right Stick Min", () => _gameRightMin * 100, v => _gameRightMin = v / 100f, 0, 30, 1, "0", "What your in-game deadzone is set to. 0 is best; Hilt handles drift.", app: true),
+            Ui.Slider("In-game Right Stick Min", () => _gameRightMin * 100, v => _gameRightMin = v / 100f, 0, 30, 1, "0", "What your in-game deadzone is set to. 0 is best; Spartan handles drift.", app: true),
             Ui.Slider("In-game Left Stick Min", () => _gameLeftMin * 100, v => _gameLeftMin = v / 100f, 0, 30, 1, "0", null, app: true),
             Ui.Row(
                 Ui.Btn("Tune this profile for aim assist", () => { AimAssist.Tune(P, _gameRightMin, _gameLeftMin); Ui.Changed?.Invoke(); _win.Rebuild(); _win.Notify("Tuned for aim assist — press Apply"); }, true),
@@ -168,7 +168,7 @@ public sealed partial class Pages
     {
         _extraText = Ui.Label(""); _extraText.FontFamily = new FontFamily("Consolas");
         return Ui.Stack(_extraText, Ui.Btn("Reset latency", () => _rt.Latency.Reset()),
-            Ui.Note("Latency = time Hilt adds between reading the controller and handing the frame to the virtual pad. " +
+            Ui.Note("Latency = time Spartan adds between reading the controller and handing the frame to the virtual pad. " +
                     "Connection delay (cable vs 2.4G vs Bluetooth) shows up as the input rate: ~1000/s means ~1 ms between updates, ~125/s means ~8 ms."));
     }
 
@@ -193,7 +193,7 @@ public sealed partial class Pages
             finally { timer.Stop(); bar.Value = 0; start.IsEnabled = true; }
         };
         return Ui.Card(Ui.Stack(big, bar, result, start,
-            Ui.Note("Cable or R10 2.4 GHz dongle should show ~1000 Hz. Bluetooth shows ~125 Hz. The rate is set inside the controller (Leadjoy app), so Hilt measures it but can't raise it.")), "Report rate test");
+            Ui.Note("Cable or R10 2.4 GHz dongle should show ~1000 Hz. Bluetooth shows ~125 Hz. The rate is set inside the controller (Leadjoy app), so Spartan measures it but can't raise it.")), "Report rate test");
     }
 
     private void TickTesterExtras(Snapshot s)
@@ -202,7 +202,7 @@ public sealed partial class Pages
         string Src(Btn b) => (s.PaddlesFromSdl & b) != 0 ? "SDL (direct)" : (s.PaddlesFromKeys & b) != 0 ? "F-key" : "—";
         double gap = s.InputHz > 0 ? 1000 / s.InputHz : 0;
         _extraText.Text =
-            $"Hilt processing: avg {s.LatencyAvgMs:0.000} ms   99% {s.LatencyP99Ms:0.000} ms\n" +
+            $"Spartan processing: avg {s.LatencyAvgMs:0.000} ms   99% {s.LatencyP99Ms:0.000} ms\n" +
             $"Input updates: {s.InputHz:0}/s  (~{gap:0.0} ms apart)  ·  {_rt.Battery.Connection}\n" +
             $"Back L: {Src(Btn.P1)}   Back R: {Src(Btn.P2)}   Top L: {Src(Btn.M1)}   Top R: {Src(Btn.M2)}\n" +
             (s.PaddlesFromSdl != Btn.None ? "✔ Windows sees the extra buttons directly in this mode — no F-key mapping needed." : "Press a back button to see where it comes from.");
@@ -257,7 +257,7 @@ public sealed partial class Pages
             : "Off";
         Fill();
         return Ui.Stack(
-            Ui.Note("Switch profiles, toggle gyro/turbo/slowdown, adjust sensitivity and see battery from your phone's browser. Works on your home network only, and every action needs the PIN. Windows may ask to allow Hilt through the firewall — choose Private networks."),
+            Ui.Note("Switch profiles, toggle gyro/turbo/slowdown, adjust sensitivity and see battery from your phone's browser. Works on your home network only, and every action needs the PIN. Windows may ask to allow Spartan through the firewall — choose Private networks."),
             Ui.Check("Enable phone remote", () => st.RemoteEnabled, v => { st.RemoteEnabled = v; st.Save(); _rt.StartRemote(); Fill(); }, app: true),
             info,
             Ui.Row(
@@ -274,7 +274,7 @@ public sealed partial class Pages
         var res = Ui.Note(""); res.FontFamily = new FontFamily("Consolas");
         string? Pick()
         {
-            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Hilt capture|*.txt", InitialDirectory = logDir() };
+            var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Spartan capture|*.txt", InitialDirectory = logDir() };
             return dlg.ShowDialog() == true ? dlg.FileName : null;
         }
         return Ui.Stack(

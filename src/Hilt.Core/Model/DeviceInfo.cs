@@ -40,9 +40,9 @@ public sealed record DeviceInfo(int Index, string Name, ushort Vendor, ushort Pr
     public string ModeAdvice => Mode switch
     {
         SaberMode.XInput => "X-input mode: works everywhere, but Windows can't see gyro. Back/top buttons need key assignments in the Leadjoy app (see Setup).",
-        SaberMode.Switch => "Switch mode: native gyro is available to Hilt. Best mode for gyro aiming. Hide the real controller with HidHide to avoid double input.",
+        SaberMode.Switch => "Switch mode: native gyro is available to Spartan. Best mode for gyro aiming. Hide the real controller with HidHide to avoid double input.",
         SaberMode.DS4 => "DS4 mode: gyro (simulated by the controller), light bar and touch available. Hide the real controller with HidHide to avoid double input.",
-        SaberMode.DualSense => "DualSense: gyro, touchpad, light bar and rumble all work through Hilt. Hide it with HidHide to avoid double input.",
+        SaberMode.DualSense => "DualSense: gyro, touchpad, light bar and rumble all work through Spartan. Hide it with HidHide to avoid double input.",
         SaberMode.DInput => "D-input mode: generic HID. Works, but X-input or Switch mode are better supported.",
         _ => "Unknown mode.",
     };

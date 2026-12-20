@@ -125,7 +125,7 @@ public sealed class Calibrator
         if (noise > 0.08f) notes.Add("This stick is noisy at rest (worn or drifting). The deadzone covers it, but consider a stick replacement or TMR sticks.");
         if (p10 < 0.95f) notes.Add($"Your stick only reaches {p10 * 100:0}% in some directions — range boosted so you get full turn speed.");
         if (Math.Abs(gx - gy) > 0.02f) notes.Add($"One axis reaches further than the other ({rx * 100:0}% vs {ry * 100:0}%) — evened out.");
-        if (!float.IsNaN(circ) && circ > 10) notes.Add($"Circularity error {circ:0}% is high: diagonals may feel faster or slower. Hilt's circle gate evens it out.");
+        if (!float.IsNaN(circ) && circ > 10) notes.Add($"Circularity error {circ:0}% is high: diagonals may feel faster or slower. Spartan's circle gate evens it out.");
         if (notes.Count == 0) notes.Add("Stick is in great shape.");
         return new CalResult(center, noise, inner, range, gx, gy, circ, p10, notes);
     }
@@ -245,44 +245,44 @@ public static class WarzoneMatch
         var r = p.RightStick; var l = p.LeftStick; var list = new List<Item>();
         bool hiltShapesRight = r.Curve != CurveKind.Linear || p.AimSlowdown.UseAdsCurve;
 
-        list.Add(new("Aiming input device", "Controller", "Hilt sends a controller to the game."));
+        list.Add(new("Aiming input device", "Controller", "Spartan sends a controller to the game."));
         list.Add(new("Right stick min", "0",
-            r.AntiDeadzone > 0 ? $"Hilt's anti-deadzone ({r.AntiDeadzone:0.00}) is on — with the game at 0 it double-lifts. Set Hilt's anti-deadzone to 0, or set the game's min to match." :
-            $"Hilt already removes your stick's noise with a {r.InnerDeadzone * 100:0.0}% deadzone; a game deadzone on top just wastes precision.",
+            r.AntiDeadzone > 0 ? $"Spartan's anti-deadzone ({r.AntiDeadzone:0.00}) is on — with the game at 0 it double-lifts. Set Spartan's anti-deadzone to 0, or set the game's min to match." :
+            $"Spartan already removes your stick's noise with a {r.InnerDeadzone * 100:0.0}% deadzone; a game deadzone on top just wastes precision.",
             r.AntiDeadzone > 0 ? Level.Conflict : Level.Set));
-        list.Add(new("Left stick min", "0", $"Hilt handles it ({l.InnerDeadzone * 100:0.0}%)."));
+        list.Add(new("Left stick min", "0", $"Spartan handles it ({l.InnerDeadzone * 100:0.0}%)."));
         list.Add(new("Right stick max", "99", "Full deflection always reaches full turn speed."));
         list.Add(new("Left stick max", "75", "Reaches full sprint a little earlier."));
         list.Add(new("Aim response curve", hiltShapesRight ? "Linear" : "Dynamic",
-            hiltShapesRight ? "Hilt is shaping your curve — Linear in game so the two curves don't stack." :
-                              "Hilt is linear, so let the game's Dynamic curve give fine aim near centre."));
+            hiltShapesRight ? "Spartan is shaping your curve — Linear in game so the two curves don't stack." :
+                              "Spartan is linear, so let the game's Dynamic curve give fine aim near centre."));
         if (p.AimSlowdown.Enabled && p.AimSlowdown.Scale < 0.999f)
-            list.Add(new("ADS sensitivity multiplier", "1.00", $"Hilt already slows aiming to {p.AimSlowdown.Scale * 100:0}% — 1.00 in game so it isn't slowed twice."));
+            list.Add(new("ADS sensitivity multiplier", "1.00", $"Spartan already slows aiming to {p.AimSlowdown.Scale * 100:0}% — 1.00 in game so it isn't slowed twice."));
         else
-            list.Add(new("ADS sensitivity multiplier", "0.90", "Hilt's aim slowdown is off, so let the game slow ADS a little."));
-        list.Add(new("ADS transition timing", "Instant", "Sensitivity changes the moment you aim, matching Hilt's blend."));
+            list.Add(new("ADS sensitivity multiplier", "0.90", "Spartan's aim slowdown is off, so let the game slow ADS a little."));
+        list.Add(new("ADS transition timing", "Instant", "Sensitivity changes the moment you aim, matching Spartan's blend."));
         bool lb = p.AimOnBumpers || (app?.AimOnBumpers ?? false);
         list.Add(new("Trigger flip", lb ? "On" : "Off", lb ? "You aim with LB and fire with RB." : "You aim with LT and fire with RT."));
         list.Add(new("Left / right trigger deadzone", "0 / 0",
-            p.RightTrigger.Instant || p.LeftTrigger.Instant ? "Hilt's instant triggers already fire at the click point." : "Hilt handles trigger deadzones."));
+            p.RightTrigger.Instant || p.LeftTrigger.Instant ? "Spartan's instant triggers already fire at the click point." : "Spartan handles trigger deadzones."));
         bool gyroToStick = p.Gyro.Output is GyroOutput.RightStick or GyroOutput.LeftStick;
-        list.Add(new("Motion sensor (gyro)", "Off", gyroToStick ? "Hilt mixes gyro into the right stick — the game must not add its own." : "Not used."));
+        list.Add(new("Motion sensor (gyro)", "Off", gyroToStick ? "Spartan mixes gyro into the right stick — the game must not add its own." : "Not used."));
         list.Add(new("Target / ADS aim assist", "On / On", "Default aim assist works best with a clean, linear-feeling stick."));
         list.Add(new("Aim assist type", "Default", "Precision and Focusing change how assist behaves; Default is the most consistent."));
         list.Add(new("Vibration", p.HapticShots.Enabled ? "Off" : "Your choice",
-            p.HapticShots.Enabled ? "Hilt's shot haptics are on; game vibration on top is noisy." : "Turn it off if it shakes your aim."));
+            p.HapticShots.Enabled ? "Spartan's shot haptics are on; game vibration on top is noisy." : "Turn it off if it shakes your aim."));
         list.Add(new("Trigger effect", "Off", "Adaptive-trigger resistance slows your trigger pulls."));
-        list.Add(new("Display mode", "Fullscreen Borderless", "Lets Hilt's overlay and mini widget show over the game."));
+        list.Add(new("Display mode", "Fullscreen Borderless", "Lets Spartan's overlay and mini widget show over the game."));
 
         // Sanity checks on the Hilt side that show up as "feels off" in game.
-        if (r.InnerDeadzone > 0.12f) list.Add(new("Hilt right-stick deadzone", $"{r.InnerDeadzone * 100:0}% — high", "Small aim corrections get lost. Run Auto-calibrate; it picks the lowest safe value.", Level.Check));
-        if (r.Sensitivity < 0.9f) list.Add(new("Hilt right-stick sensitivity", $"{r.Sensitivity:0.00} — capped", "Below 1.00 your stick never reaches the game's full turn speed. Lower the in-game sensitivity instead.", Level.Check));
-        if (r.RcFilterHz is > 0 and < 20 || r.AntiShake > 1.5f) list.Add(new("Hilt smoothing", "heavy", "Strong smoothing adds input delay. Keep anti-shake low and RC filter off or above 20 Hz.", Level.Check));
-        if (r.RampTime > 0.25f) list.Add(new("Hilt ramp-up", $"{r.RampTime:0.00}s — slow", "Turning builds up slowly; fine for snipers, sluggish for close range.", Level.Check));
+        if (r.InnerDeadzone > 0.12f) list.Add(new("Spartan right-stick deadzone", $"{r.InnerDeadzone * 100:0}% — high", "Small aim corrections get lost. Run Auto-calibrate; it picks the lowest safe value.", Level.Check));
+        if (r.Sensitivity < 0.9f) list.Add(new("Spartan right-stick sensitivity", $"{r.Sensitivity:0.00} — capped", "Below 1.00 your stick never reaches the game's full turn speed. Lower the in-game sensitivity instead.", Level.Check));
+        if (r.RcFilterHz is > 0 and < 20 || r.AntiShake > 1.5f) list.Add(new("Spartan smoothing", "heavy", "Strong smoothing adds input delay. Keep anti-shake low and RC filter off or above 20 Hz.", Level.Check));
+        if (r.RampTime > 0.25f) list.Add(new("Spartan ramp-up", $"{r.RampTime:0.00}s — slow", "Turning builds up slowly; fine for snipers, sluggish for close range.", Level.Check));
         return list;
     }
 
     public static string Checklist(Profile p, AppSettings? app = null) =>
-        $"Warzone settings for Hilt profile \"{p.Name}\"\n" +
+        $"Warzone settings for Spartan profile \"{p.Name}\"\n" +
         string.Join("\n", For(p, app).Where(i => i.Level != Level.Check).Select(i => $"- {i.Setting}: {i.Value}"));
 }

@@ -159,6 +159,14 @@ public static class SelfTest
                     win.Go("Pro Tuner"); Pump(); win.TestTicks(); Pump();
                     win.Discard(); Pump(); win.Go("Dashboard"); Pump();
                 });
+                Check("Spartan icon loads for window, taskbar and tray; name is shown", () =>
+                {
+                    if (AppIcon.WindowIcon() == null) throw new Exception("window/taskbar icon missing");
+                    if (AppIcon.Tray() == null) throw new Exception("tray icon missing");
+                    if (AppIcon.Image(34) == null) throw new Exception("sidebar logo missing");
+                    if (win.Icon == null) throw new Exception("window has no icon");
+                    if (win.Title != "Spartan Controller Pro") throw new Exception("title is " + win.Title);
+                });
                 Check("backup", () => { var r = win.BackupNow(); if (!r.StartsWith("Backed up")) throw new Exception(r); });
             }
             app.Shutdown();
@@ -166,7 +174,7 @@ public static class SelfTest
         catch (Exception e) { Fail("self-test crashed", e); }
         finally { try { Directory.Delete(tmp, true); } catch { } }
 
-        log.Insert(0, $"Hilt self-test {(failures == 0 ? "PASSED" : $"FAILED ({failures})")}  ·  {DateTime.Now:s}\n");
+        log.Insert(0, $"Spartan self-test {(failures == 0 ? "PASSED" : $"FAILED ({failures})")}  ·  {DateTime.Now:s}\n");
         try { File.WriteAllText(reportPath, log.ToString()); } catch { }
         return failures == 0 ? 0 : 1;
     }

@@ -46,7 +46,7 @@ public static class Updater
         if (!CanWrite(appDir))
         {
             if (rel.InstallerUrl != null) return await RunInstaller(rel.InstallerUrl, progress);
-            return (false, "Hilt's folder isn't writable. Download the new version from the release page.");
+            return (false, "Spartan's folder isn't writable. Download the new version from the release page.");
         }
         if (rel.ZipUrl == null) return rel.InstallerUrl != null ? await RunInstaller(rel.InstallerUrl, progress) : (false, "The release has no download.");
 
@@ -67,7 +67,7 @@ public static class Updater
             $"robocopy \"{extracted}\" \"{appDir}\" /E /R:5 /W:1 /NFL /NDL /NJH /NJS >nul\r\n" +
             $"start \"\" \"{Path.Combine(appDir, "Hilt.exe")}\"\r\n", Encoding.ASCII);
         Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
-        return (true, "Updating — Hilt will restart in a few seconds.");
+        return (true, "Updating — Spartan will restart in a few seconds.");
     }
 
     private static async Task<(bool, string)> RunInstaller(string url, IProgress<double>? progress)
@@ -75,7 +75,7 @@ public static class Updater
         var file = Path.Combine(Path.GetTempPath(), "Hilt-setup.exe");
         await Download(url, file, progress);
         Process.Start(new ProcessStartInfo(file, "/SILENT /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS") { UseShellExecute = true });
-        return (true, "Running the installer — Hilt will restart.");
+        return (true, "Running the installer — Spartan will restart.");
     }
 
     private static async Task Download(string url, string file, IProgress<double>? progress)
@@ -132,7 +132,7 @@ public static class EqualizerApo
                 File.AppendAllText(main, (text.EndsWith("\n") || text.Length == 0 ? "" : "\r\n") + "Include: hilt.txt\r\n");
             return (true, false, $"Audio: {preset.Name}");
         }
-        catch (UnauthorizedAccessException) { return (false, true, "Hilt needs permission to write Equalizer APO's config folder (one time)."); }
+        catch (UnauthorizedAccessException) { return (false, true, "Spartan needs permission to write Equalizer APO's config folder (one time)."); }
         catch (Exception e) { return (false, false, "Couldn't write the EQ: " + e.Message); }
     }
 
@@ -188,7 +188,7 @@ public static class GistBackup
         using var http = new HttpClient();
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("Hilt", "1"));
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Unprotect(protectedToken));
-        var body = JsonSerializer.Serialize(new { description = "Hilt profiles backup", @public = false, files = new Dictionary<string, object> { ["hilt-profiles.json"] = new { content = bundleJson } } });
+        var body = JsonSerializer.Serialize(new { description = "Spartan profiles backup", @public = false, files = new Dictionary<string, object> { ["hilt-profiles.json"] = new { content = bundleJson } } });
         var content = new StringContent(body, Encoding.UTF8, "application/json");
         var resp = gistId == null
             ? await http.PostAsync("https://api.github.com/gists", content)

@@ -17,11 +17,11 @@ public static class Program
         if (args.Length > 0 && args[0] == "--selftest") return SelfTest.Run(args.Length > 1 ? args[1] : Path.Combine(AppContext.BaseDirectory, "selftest.txt"), args.Length > 2 ? args[2] : null);
 
         using var single = new Mutex(true, "Hilt.SaberPlus.SingleInstance", out bool first);
-        if (!first) { MessageBox.Show("Hilt is already running — check the tray (near the clock).", "Hilt"); return 0; }
+        if (!first) { MessageBox.Show("Spartan is already running — check the tray (near the clock).", "Spartan Controller Pro"); return 0; }
 
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "SDL3.dll")))
         {
-            MessageBox.Show("SDL3.dll is missing next to Hilt.exe. Run bootstrap.ps1 or download the release zip again.", "Hilt");
+            MessageBox.Show("SDL3.dll is missing next to Hilt.exe. Run bootstrap.ps1 or download the release zip again.", "Spartan Controller Pro");
             return 1;
         }
 
@@ -35,7 +35,7 @@ public static class Program
             e.Handled = true;
             if (e.Exception.Message == lastUiError) return;
             lastUiError = e.Exception.Message;
-            if (Application.Current?.MainWindow is MainWindow mw) mw.Notify("Hilt hit an error (saved to crash.log): " + e.Exception.Message);
+            if (Application.Current?.MainWindow is MainWindow mw) mw.Notify("Spartan hit an error (saved to crash.log): " + e.Exception.Message);
         };
 
         var settings = AppSettings.Load();

@@ -49,11 +49,11 @@ public static class HealthCheck
 
         list.Add(s.Connected
             ? new(Level.Ok, "Saber is being read", $"{s.Device?.Name} · {s.Device?.Mode} · via {rt.Source.Backend}")
-            : new(Level.Fail, "No controller found", "Plug in the cable or the R10 dongle. If it's plugged in, replug it and restart Hilt."));
+            : new(Level.Fail, "No controller found", "Plug in the cable or the R10 dongle. If it's plugged in, replug it and restart Spartan."));
 
         list.Add(s.LoopHz >= 900
             ? new(Level.Ok, $"Engine at {s.LoopHz:0} Hz", "Full speed.")
-            : new(Level.Warn, $"Engine at {s.LoopHz:0} Hz", "Below 1000 Hz. Hilt switches to precise timing automatically after 2 seconds; if it stays low, close heavy background apps."));
+            : new(Level.Warn, $"Engine at {s.LoopHz:0} Hz", "Below 1000 Hz. Spartan switches to precise timing automatically after 2 seconds; if it stays low, close heavy background apps."));
 
         // Output loopback: read Hilt's own virtual pad back from Windows and compare with what Hilt sent.
         int vslot = rt.Source.VirtualKnown ? rt.Source.VirtualSlot : -1;
@@ -65,16 +65,16 @@ public static class HealthCheck
                 float lx = st.Pad.LX / 32767f, ly = st.Pad.LY / 32767f;
                 bool match = Math.Abs(lx - o.LeftStick.X) < 0.05f && Math.Abs(ly - o.LeftStick.Y) < 0.05f;
                 list.Add(match
-                    ? new(Level.Ok, $"Windows receives Hilt's output (controller slot {vslot + 1})", "What Hilt sends is exactly what games can read.")
+                    ? new(Level.Ok, $"Windows receives Spartan's output (controller slot {vslot + 1})", "What Spartan sends is exactly what games can read.")
                     : new(Level.Warn, "Output check inconclusive", "Hold the left stick still and run the check again."));
             }
-            else list.Add(new(Level.Fail, "Hilt's virtual controller isn't visible to Windows", "Reinstall ViGEmBus, reboot, and check HidHide isn't hiding \"Virtual Gamepad\" devices."));
+            else list.Add(new(Level.Fail, "Spartan's virtual controller isn't visible to Windows", "Reinstall ViGEmBus, reboot, and check HidHide isn't hiding \"Virtual Gamepad\" devices."));
         }
 
         try
         {
             var hh = HidHide.Check();
-            list.Add(hh.Good ? new(Level.Ok, "Games see only Hilt's controller", hh.Summary)
+            list.Add(hh.Good ? new(Level.Ok, "Games see only Spartan's controller", hh.Summary)
                 : !hh.Installed ? new(Level.Fail, "HidHide isn't installed", "Games will see two controllers and Warzone stops after the first move. Setup → Get HidHide, reboot.")
                 : hh.Unknown ? new(Level.Warn, "Can't confirm hiding without admin", "Press \"Fix: hide the real controller from games\" on the Dashboard to make sure.")
                 : new(Level.Fail, "Games can still see your real controller", hh.Summary + " — press \"Fix: hide the real controller from games\"."));

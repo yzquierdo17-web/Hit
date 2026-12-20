@@ -1,4 +1,12 @@
-# Hilt — companion software for the Leadjoy Saber Plus
+# Spartan Controller Pro
+
+<img src="src/Hilt.App/Assets/spartan-256.png" width="96" align="right">
+
+Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
+
+## New in 2.1
+- **New name and icon**: Spartan Controller Pro, with its own helmet icon on the window, taskbar, tray, desktop/Start shortcuts and installer.
+
 
 Hilt is a Windows app that sits between your Saber Plus and your games. It reads the controller (wired, R10 2.4 GHz dongle, or Bluetooth, in any of its modes), runs everything through a 1000 Hz engine, and hands games a clean virtual Xbox 360 or DualShock 4 controller plus keyboard and mouse output where you want it.
 

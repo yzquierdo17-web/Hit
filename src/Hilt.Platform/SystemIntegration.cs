@@ -95,7 +95,7 @@ public static class HidHide
         public string Summary =>
             !Installed ? "HidHide not installed" :
             Unknown ? $"HidHide settings can't be read without admin · {Xusb.Count(d => !d.IsVirtual)} real controller(s) found ({Kinds}) — press Fix to hide them" :
-            $"cloaking {(CloakOn ? "ON" : "OFF")} · Hilt allowed {(HiltAllowed ? "yes" : "NO")} · real controllers visible to games: {(CloakOn ? RealVisible.Count : Xusb.Count(d => !d.IsVirtual))} · Hilt's virtual pad hidden by mistake: {VirtualHidden.Count}";
+            $"cloaking {(CloakOn ? "ON" : "OFF")} · Spartan allowed {(HiltAllowed ? "yes" : "NO")} · real controllers visible to games: {(CloakOn ? RealVisible.Count : Xusb.Count(d => !d.IsVirtual))} · Spartan's virtual pad hidden by mistake: {VirtualHidden.Count}";
         private string Kinds => string.Join(", ", Xusb.Where(d => !d.IsVirtual).Select(d => d.Kind).Distinct());
         public bool Good => Installed && !Unknown && CloakOn && HiltAllowed && RealVisible.Count == 0 && VirtualHidden.Count == 0;
     }
@@ -129,7 +129,7 @@ public static class HidHide
         var devs = XusbDevices.Enumerate();
         if (!devs.Any(d => !d.IsVirtual)) return "No real controller found — is it plugged in or paired?";
         if (hiltPadRunning && !devs.Any(d => d.IsVirtual))
-            return "Stopped: couldn't tell Hilt's virtual controller apart from the real one, so nothing was hidden. Use the HidHide app instead (Devices tab → tick only your real controller).";
+            return "Stopped: couldn't tell Spartan's virtual controller apart from the real one, so nothing was hidden. Use the HidHide app instead (Devices tab → tick only your real controller).";
         // HidHide changes need admin: run every command in one elevated script (one Windows prompt).
         var lines = new List<string> { "@echo off", $"\"{cli}\" --app-reg \"{Environment.ProcessPath}\"" };
         lines.AddRange(devs.Where(d => !d.IsVirtual).Select(d => $"\"{cli}\" --dev-hide \"{d.InstanceId}\""));
@@ -144,8 +144,8 @@ public static class HidHide
         }
         catch { return "Cancelled — Windows needs your permission to change HidHide's settings."; }
         var st = Check();
-        if (st.Unknown) return $"✔ Sent to HidHide: hid {devs.Count(d => !d.IsVirtual)} real controller(s), kept Hilt's visible, cloaking on. Restart Warzone.";
-        return st.Good ? "✔ Done: games now see only Hilt's controller. Restart Warzone." : "Partly done: " + st.Summary;
+        if (st.Unknown) return $"✔ Sent to HidHide: hid {devs.Count(d => !d.IsVirtual)} real controller(s), kept Spartan's visible, cloaking on. Restart Warzone.";
+        return st.Good ? "✔ Done: games now see only Spartan's controller. Restart Warzone." : "Partly done: " + st.Summary;
     }
 
     public static string Unhide(string devicePath)

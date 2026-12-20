@@ -184,7 +184,7 @@ public static class LatencyBudget
         var r = p.RightStick; var o = new List<Part>();
         o.Add(new("Controller report rate", inputHz > 0 ? 1000 / inputHz / 2 : 4, false,
             inputHz > 0 ? $"{inputHz:0} Hz — average wait for the next report. Wired/2.4 GHz dongle is fastest." : "Not measured (no controller)."));
-        o.Add(new("Hilt processing", Math.Max(engineMs, loopHz > 0 ? 1000 / loopHz / 2 : 0.5), false, "Read → process → send to the virtual controller."));
+        o.Add(new("Spartan processing", Math.Max(engineMs, loopHz > 0 ? 1000 / loopHz / 2 : 0.5), false, "Read → process → send to the virtual controller."));
         if (r.RcFilterHz > 0) o.Add(new("Right stick RC filter", 1000 / (2 * Math.PI * r.RcFilterHz), true, $"{r.RcFilterHz:0} Hz smoothing."));
         if (r.AntiShake > 0) o.Add(new("Right stick anti-shake (slow moves)", Math.Min(120, 1000 / (2 * Math.PI * r.AntiShake)), true, "Only on slow movements; fast flicks stay sharp."));
         if (p.LeftStick.RcFilterHz > 0) o.Add(new("Left stick RC filter", 1000 / (2 * Math.PI * p.LeftStick.RcFilterHz), true, ""));
@@ -222,7 +222,7 @@ public static class SessionCoach
     {
         var o = new List<string>();
         var pool = history.Where(r => r != last && r.Minutes >= 5 && r.Started < last.Started).ToList();
-        if (pool.Count < 3) { o.Add("Play a few more matches (5+ minutes each) and Hilt will compare each one with your best."); return o; }
+        if (pool.Count < 3) { o.Add("Play a few more matches (5+ minutes each) and Spartan will compare each one with your best."); return o; }
         var best = pool.OrderByDescending(r => r.TrackingPercent).Take(Math.Max(3, pool.Count / 5)).ToList();
         double bestTrack = best.Average(r => r.TrackingPercent);
         double d = last.TrackingPercent - bestTrack;

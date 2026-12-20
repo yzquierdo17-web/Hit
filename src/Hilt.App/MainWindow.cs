@@ -50,7 +50,8 @@ public sealed class MainWindow : Window
         _selfTest = selfTest;
         _rt = rt;
         _pages = new Pages(rt, this);
-        Title = "Hilt — Saber Plus";
+        Title = "Spartan Controller Pro";
+        if (AppIcon.WindowIcon() is { } ico) Icon = ico;
         Width = 1280; Height = 860; MinWidth = 960; MinHeight = 640;
         Background = MakeBackdrop(); Foreground = Ui.Text;
         FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
@@ -82,14 +83,16 @@ public sealed class MainWindow : Window
         _nav.SelectionChanged += (_, _) => { if (_nav.SelectedItem is ListBoxItem { Tag: string n }) { _page = n; Rebuild(); } };
 
         // Brand: a small logo mark + wordmark, no glow.
-        var mark = new Border
-        {
-            Width = 30, Height = 30, CornerRadius = new CornerRadius(7), Background = Ui.Saber, VerticalAlignment = VerticalAlignment.Center,
-            Child = new TextBlock { Text = "H", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-        };
+        FrameworkElement mark = AppIcon.Image(34) is { } logo
+            ? new System.Windows.Controls.Image { Source = logo, Width = 34, Height = 34, VerticalAlignment = VerticalAlignment.Center }
+            : new Border
+            {
+                Width = 34, Height = 34, CornerRadius = new CornerRadius(8), Background = Ui.Saber, VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = "S", Foreground = Brushes.White, FontWeight = FontWeights.Bold, FontSize = 17, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+            };
         var words = new StackPanel { Margin = new Thickness(11, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        words.Children.Add(new TextBlock { Text = "Hilt", FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text });
-        words.Children.Add(new TextBlock { Text = "Saber Plus control center", FontSize = 11, Foreground = Ui.Faint });
+        words.Children.Add(new TextBlock { Text = "Spartan", FontSize = 17, FontWeight = FontWeights.SemiBold, Foreground = Ui.Text });
+        words.Children.Add(new TextBlock { Text = "Controller Pro", FontSize = 11, Foreground = Ui.Faint });
         var head = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 18, 16, 6) };
         head.Children.Add(mark); head.Children.Add(words);
 
@@ -137,7 +140,7 @@ public sealed class MainWindow : Window
         BeginEdit(_rt.Active);
         _rt.Report += r => Dispatcher.InvokeAsync(() => { if (_page == "Reports") Rebuild(); string coach = "";
             try { coach = Hilt.Core.Features.SessionCoach.Compare(r, Hilt.Core.Features.ReportStore.Load()).FirstOrDefault() ?? ""; } catch { }
-            _tray?.ShowBalloonTip(5000, "Hilt match report", coach.Length > 0 && !coach.StartsWith("Play") ? coach + "\n" + r.Summary : r.Summary, Forms.ToolTipIcon.None); });
+            _tray?.ShowBalloonTip(5000, "Spartan match report", coach.Length > 0 && !coach.StartsWith("Play") ? coach + "\n" + r.Summary : r.Summary, Forms.ToolTipIcon.None); });
         if (!selfTest)
         {
             RegisterHotkeys();
@@ -161,7 +164,7 @@ public sealed class MainWindow : Window
         if (!selfTest) { var once = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) }; once.Tick += (_, _) => { once.Stop(); Guard(startup: true); }; once.Start(); }
         Go(rt.Settings.FirstRunDone ? "Dashboard" : "Welcome");
         UpdateStatusFooter();
-        Closing += (_, e) => { if (!_exiting) { e.Cancel = true; Hide(); _tray?.ShowBalloonTip(1500, "Hilt", "Still running in the tray.", Forms.ToolTipIcon.None); } };
+        Closing += (_, e) => { if (!_exiting) { e.Cancel = true; Hide(); _tray?.ShowBalloonTip(1500, "Spartan Controller Pro", "Still running in the tray.", Forms.ToolTipIcon.None); } };
     }
 
     public void Rebuild()
@@ -245,7 +248,7 @@ public sealed class MainWindow : Window
         if (_tray != null)
         {
             var s = _rt.Snapshot; var b = _rt.Battery;
-            var text = $"Hilt · {s.Profile}" + (s.Connected ? (b.Percent >= 0 ? $" · {b.Percent}%" : " · connected") : " · no controller");
+            var text = $"Spartan · {s.Profile}" + (s.Connected ? (b.Percent >= 0 ? $" · {b.Percent}%" : " · connected") : " · no controller");
             _tray.Text = text.Length > 63 ? text[..63] : text;
         }
     }
@@ -274,7 +277,7 @@ public sealed class MainWindow : Window
     public bool ConfirmLeaveEdits()
     {
         if (!Pending) return true;
-        var r = MessageBox.Show($"Apply your changes to \"{EditingOf}\" first?", "Hilt", MessageBoxButton.YesNoCancel);
+        var r = MessageBox.Show($"Apply your changes to \"{EditingOf}\" first?", "Spartan Controller Pro", MessageBoxButton.YesNoCancel);
         if (r == MessageBoxResult.Cancel) return false;
         if (r == MessageBoxResult.Yes) Apply(); else Pending = false;
         return true;
@@ -409,8 +412,8 @@ public sealed class MainWindow : Window
             st.LastUpdateCheckUtc = DateTime.UtcNow; _settingsDirty = true;
             if (rel != null && rel.Tag != st.SkippedVersion)
             {
-                Notify($"Hilt {rel.Tag} is available — Setup → Updates");
-                _tray?.ShowBalloonTip(5000, "Hilt update", $"Version {rel.Tag} is ready. Open Hilt → Setup → Updates.", Forms.ToolTipIcon.None);
+                Notify($"Spartan {rel.Tag} is available — Setup → Updates");
+                _tray?.ShowBalloonTip(5000, "Spartan update", $"Version {rel.Tag} is ready. Open Spartan → Setup → Updates.", Forms.ToolTipIcon.None);
             }
         }
         catch { /* offline — try again tomorrow */ }
@@ -492,7 +495,7 @@ public sealed class MainWindow : Window
             var (hh, apps) = t.Result;
             // Other controller apps
             foreach (var a in apps.Where(a => !_warnedApps.Contains(a)))
-                Alert($"Hilt check: {a} is running — it can make Warzone stop responding. Close it (also in the tray).");
+                Alert($"Spartan check: {a} is running — it can make Warzone stop responding. Close it (also in the tray).");
             _warnedApps.RemoveWhere(a => !apps.Contains(a, StringComparer.OrdinalIgnoreCase));
             foreach (var a in apps) _warnedApps.Add(a);
 
@@ -504,13 +507,13 @@ public sealed class MainWindow : Window
             if (bad && startup && _rt.Settings.AutoRepairAtStartup && !_repairTried && hh.Xusb.Any(d => !d.IsVirtual))
             {
                 _repairTried = true;
-                Notify("Hilt check: your real controller is visible to games again — fixing it (Windows will ask permission)…");
+                Notify("Spartan check: your real controller is visible to games again — fixing it (Windows will ask permission)…");
                 System.Threading.Tasks.Task.Run(() => HidHide.HideRealXInputControllers(outputOn))
-                    .ContinueWith(r => Dispatcher.InvokeAsync(() => { Notify("Hilt check: " + r.Result); _hideWasBad = !r.Result.StartsWith("✔"); }));
+                    .ContinueWith(r => Dispatcher.InvokeAsync(() => { Notify("Spartan check: " + r.Result); _hideWasBad = !r.Result.StartsWith("✔"); }));
                 return;
             }
-            if (bad && !_hideWasBad) Alert("Hilt check: games can see your real controller again. Open Hilt → Dashboard → Fix, then restart the game.");
-            if (!bad && _hideWasBad) Notify("Hilt check: controller hiding is OK again.");
+            if (bad && !_hideWasBad) Alert("Spartan check: games can see your real controller again. Open Spartan → Dashboard → Fix, then restart the game.");
+            if (!bad && _hideWasBad) Notify("Spartan check: controller hiding is OK again.");
             _hideWasBad = bad;
         }));
     }
@@ -518,7 +521,7 @@ public sealed class MainWindow : Window
     private void Alert(string msg)
     {
         Notify(msg);
-        if (!IsVisible) _tray?.ShowBalloonTip(5000, "Hilt", msg.Replace("Hilt check: ", ""), Forms.ToolTipIcon.Warning);
+        if (!IsVisible) _tray?.ShowBalloonTip(5000, "Spartan Controller Pro", msg.Replace("Spartan check: ", ""), Forms.ToolTipIcon.Warning);
     }
 
     // ------------------------------------------------------------------ settings search
@@ -649,14 +652,14 @@ public sealed class MainWindow : Window
         var line = $"{DateTime.Now:HH:mm:ss}  {msg}";
         Notices.Add(line); if (Notices.Count > 200) Notices.RemoveAt(0);
         _pages.AddNotice(line);
-        if (msg.StartsWith("Profile:") ? _rt.Settings.ShowOverlayOnSwitch : msg.Contains("battery", StringComparison.OrdinalIgnoreCase) || msg.StartsWith("Turbo") || msg.StartsWith("Gyro") || msg.StartsWith("Sniper") || msg.StartsWith("Weapon") || msg.StartsWith("Send to games") || msg.StartsWith("Drift") || msg.StartsWith("Match report") || msg.StartsWith("Hilt check") || msg.Contains("ayer"))
+        if (msg.StartsWith("Profile:") ? _rt.Settings.ShowOverlayOnSwitch : msg.Contains("battery", StringComparison.OrdinalIgnoreCase) || msg.StartsWith("Turbo") || msg.StartsWith("Gyro") || msg.StartsWith("Sniper") || msg.StartsWith("Weapon") || msg.StartsWith("Send to games") || msg.StartsWith("Drift") || msg.StartsWith("Match report") || msg.StartsWith("Spartan check") || msg.Contains("ayer"))
             _overlay.Flash(msg, 2);
     }
 
     // ------------------------------------------------------------------ tray
     private void SetupTray()
     {
-        _tray = new Forms.NotifyIcon { Icon = TrayIcon.Make(), Visible = true, Text = "Hilt" };
+        _tray = new Forms.NotifyIcon { Icon = AppIcon.Tray() ?? TrayIcon.Make(), Visible = true, Text = "Spartan Controller Pro" };
         _tray.DoubleClick += (_, _) => ShowMain();
         RefreshTray();
     }
@@ -665,7 +668,7 @@ public sealed class MainWindow : Window
     {
         if (_tray == null) return;
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open Hilt", null, (_, _) => ShowMain());
+        menu.Items.Add("Open Spartan", null, (_, _) => ShowMain());
         var profiles = new Forms.ToolStripMenuItem("Profile");
         foreach (var p in _rt.Store.Profiles)
         {
@@ -685,7 +688,7 @@ public sealed class MainWindow : Window
     public void ExitApp()
     {
         _exiting = true;
-        if (Pending && MessageBox.Show($"Apply your changes to \"{EditingOf}\" before closing?", "Hilt", MessageBoxButton.YesNo) == MessageBoxResult.Yes) Apply(quiet: true);
+        if (Pending && MessageBox.Show($"Apply your changes to \"{EditingOf}\" before closing?", "Spartan Controller Pro", MessageBoxButton.YesNo) == MessageBoxResult.Yes) Apply(quiet: true);
         try { _rt.Store.Save(_rt.Active); _rt.Settings.Save(); } catch { }
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
         _overlay.Close();
@@ -743,7 +746,43 @@ internal static class ClickThrough
     }
 }
 
-/// <summary>Draws the tray icon at runtime (purple saber blade), so no .ico file is needed.</summary>
+/// <summary>The Spartan helmet icon, embedded in the app (window, taskbar, tray, sidebar).</summary>
+internal static class AppIcon
+{
+    private static Uri U(string f) => new("pack://application:,,,/Hilt;component/Assets/" + f, UriKind.Absolute);
+
+    public static System.Windows.Media.ImageSource? Image(int px)
+    {
+        try
+        {
+            var b = new System.Windows.Media.Imaging.BitmapImage();
+            b.BeginInit(); b.UriSource = U(px <= 64 ? "spartan-64.png" : "spartan-256.png"); b.DecodePixelWidth = px * 2; b.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; b.EndInit(); b.Freeze();
+            return b;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Multi-size .ico for the window/taskbar (Windows picks 16/24/32/48 as needed).</summary>
+    public static System.Windows.Media.ImageSource? WindowIcon()
+    {
+        try { var f = System.Windows.Media.Imaging.BitmapFrame.Create(U("spartan.ico")); return f; }
+        catch { return null; }
+    }
+
+    public static System.Drawing.Icon? Tray()
+    {
+        try
+        {
+            var res = System.Windows.Application.GetResourceStream(U("spartan.ico"));
+            if (res == null) return null;
+            using var st = res.Stream;
+            return new System.Drawing.Icon(st, System.Windows.Forms.SystemInformation.SmallIconSize);
+        }
+        catch { return null; }
+    }
+}
+
+/// <summary>Fallback tray icon drawn at runtime, used only if the embedded icon can't be loaded.</summary>
 internal static class TrayIcon
 {
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr h);

@@ -366,7 +366,7 @@ T("phone remote: page, PIN, state, actions, lockout", () =>
     var rt = new Hilt.Platform.HiltRuntime(settings, store, _ => null);
     using var srv = new Hilt.Platform.RemoteServer(rt); srv.Start();
     using var http = new HttpClient { BaseAddress = new Uri("http://127.0.0.1:47899") };
-    True(http.GetStringAsync("/").Result.Contains("Hilt remote"), "page");
+    True(http.GetStringAsync("/").Result.Contains("Spartan remote"), "page");
     True((int)http.GetAsync("/api/state").Result.StatusCode == 401, "no pin rejected");
     var req = new HttpRequestMessage(HttpMethod.Get, "/api/state"); req.Headers.Add("X-Pin", "123456");
     var json = http.SendAsync(req).Result.Content.ReadAsStringAsync().Result;

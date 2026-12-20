@@ -76,7 +76,7 @@ public sealed partial class Pages
     private UIElement CommunityCard()
     {
         var list = new StackPanel();
-        var status = Ui.Note("Browse profiles other Hilt users have shared, and share yours.");
+        var status = Ui.Note("Browse profiles other Spartan users have shared, and share yours.");
         async void Load()
         {
             status.Text = "Loading…"; list.Children.Clear();
@@ -112,7 +112,7 @@ public sealed partial class Pages
                    Ui.Btn("Share this profile…", () =>
                    {
                        Clipboard.SetText(ShareCode.Encode(P));
-                       MessageBox.Show("Your share code is copied.\n\nOn the page that opens, add an entry with your profile's name, game, a short description and paste the code as \"code\", then press Commit changes (GitHub will offer to open a pull request).", "Hilt");
+                       MessageBox.Show("Your share code is copied.\n\nOn the page that opens, add an entry with your profile's name, game, a short description and paste the code as \"code\", then press Commit changes (GitHub will offer to open a pull request).", "Spartan Controller Pro");
                        OpenUrl("https://github.com/yzquierdo17-web/Hit/edit/main/docs/profiles.json");
                    }),
                    Ui.Btn("Open gallery page", () => OpenUrl("https://yzquierdo17-web.github.io/Hit/"))),
@@ -130,6 +130,6 @@ public sealed partial class Pages
             _rt.Store.Profiles.Add(p); _rt.Store.Save(p); _win.EditProfile(p);
             _win.Notify($"Imported \"{p.Name}\" — make it active from Profiles when you want to use it");
         }
-        catch (Exception e) { MessageBox.Show("Couldn't import: " + e.Message, "Hilt"); }
+        catch (Exception e) { MessageBox.Show("Couldn't import: " + e.Message, "Spartan Controller Pro"); }
     }
 }

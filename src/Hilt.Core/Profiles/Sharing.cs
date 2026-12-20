@@ -24,7 +24,7 @@ public static class ShareCode
     public static Profile Decode(string code)
     {
         code = code.Trim();
-        if (!code.StartsWith(Prefix, StringComparison.Ordinal)) throw new FormatException("Not a Hilt share code (should start with HILT1:).");
+        if (!code.StartsWith(Prefix, StringComparison.Ordinal)) throw new FormatException("Not a Spartan share code (should start with HILT1:).");
         var b64 = code[Prefix.Length..].Replace('-', '+').Replace('_', '/');
         b64 = b64.PadRight(b64.Length + (4 - b64.Length % 4) % 4, '=');
         using var z = new DeflateStream(new MemoryStream(Convert.FromBase64String(b64)), CompressionMode.Decompress);
@@ -93,7 +93,7 @@ public static class DevicePresets
     public static Profile GameSirG7SE() => new()
     {
         Name = "GameSir G7 SE",
-        Notes = "The G7 SE is wired X-input. Its two back buttons are set in GameSir Nexus — assign them to F17/F18 there and Hilt will see them as Paddle 3/4. " +
+        Notes = "The G7 SE is wired X-input. Its two back buttons are set in GameSir Nexus — assign them to F17/F18 there and Spartan will see them as Paddle 3/4. " +
                 "Hall-effect sticks: small deadzone is fine.",
         LeftStick = { InnerDeadzone = 0.03f }, RightStick = { InnerDeadzone = 0.03f, Curve = CurveKind.Dynamic },
         RightTrigger = { Instant = true, Threshold = 0.06f }, LeftTrigger = { MaxAt = 0.6f },
@@ -108,7 +108,7 @@ public static class DevicePresets
     {
         Name = "DualSense",
         Output = VirtualPadType.Xbox360,
-        Notes = "DualSense through Hilt: gyro aim on the touchpad click (hold), back paddles of the Edge as P1/P2, touchpad click as View.",
+        Notes = "DualSense through Spartan: gyro aim on the touchpad click (hold), back paddles of the Edge as P1/P2, touchpad click as View.",
         Gyro = { Output = GyroOutput.RightStick, Activation = GyroActivation.WhileHeld, ActivationButton = Btn.LTDigital },
         Map = { [Btn.Touch] = new ButtonMap { Tap = ActionBinding.Pad(Btn.Back) } },
         Light = { Enabled = true, R = 155, G = 92, B = 255 },
