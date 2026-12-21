@@ -4,6 +4,14 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.2
+- **Profile per controller** — plug in the Saber or the DualSense and Spartan switches to that controller's own profile (and its own calibration). Making a profile active remembers it for the connected controller.
+- **Follows a new controller** — switches to a controller as soon as it's plugged in or paired.
+- **New-controller setup wizard** (Tools → Controller setup) — pick its profile, calibrate, hide it from games, done.
+- **DualSense extras** — touchpad swipes (left/right/up/down) and left/right-half clicks are bindable buttons; the mic button is mappable; the light bar can show battery (green/yellow/red).
+- **Controller health** (Tools → Controller health) — tracks stick drift, buttons that double-fire, triggers that stop short and stick reach over time.
+- Fix: Spartan's own virtual DualShock 4 is never read back as a real controller.
+
 ## New in 2.1.2
 - **Taskbar button is back**: the main window always gets its own taskbar button with the Spartan icon, and pinning it works (shortcuts and window share one app id).
 

@@ -81,6 +81,10 @@ public static unsafe class Sdl3
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)]
     public static extern bool SDL_SetGamepadLED(IntPtr pad, byte r, byte g, byte b);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int SDL_GetNumGamepadTouchpads(IntPtr pad);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)] [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool SDL_GetGamepadTouchpadFinger(IntPtr pad, int touchpad, int finger, byte* down, float* x, float* y, float* pressure);
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern PowerState SDL_GetGamepadPowerInfo(IntPtr pad, out int percent);
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     public static extern ConnectionState SDL_GetGamepadConnectionState(IntPtr pad);

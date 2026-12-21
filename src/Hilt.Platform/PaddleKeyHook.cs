@@ -15,7 +15,7 @@ public sealed class PaddleKeyHook : IDisposable
     private HookProc? _proc; // keep alive
     private volatile uint _state;
     private Dictionary<uint, Btn> _map = new();
-    public Btn State => (Btn)_state;
+    public Btn State => (Btn)(ulong)_state;
     public bool Running => _hook != IntPtr.Zero;
     /// <summary>Raised (on the hook thread) for every key, so the UI can "learn" which key a paddle sends.</summary>
     public event Action<ushort, bool>? AnyKey;

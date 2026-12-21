@@ -9,7 +9,13 @@ public sealed record BatteryInfo(int Percent, string State, string Connection);
 public sealed unsafe class SdlGamepadSource : IDisposable
 {
     private IntPtr _pad; private uint _openId;
-    private bool _gyro, _accel;
+    private bool _gyro, _accel, _touch;
+    private readonly Hilt.Core.Features.TouchGestures _gestures = new();
+    /// <summary>Switch to a controller as soon as it's plugged in or paired (v2.2).</summary>
+    public bool FollowNew { get; set; } = true;
+    private bool _scannedOnce;
+    private HashSet<string> _virtualInstances = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _seenSony = new(StringComparer.OrdinalIgnoreCase);
     private int _xslot = -1;
     /// <summary>XInput slot read directly (0–3), or -1 when SDL is used.</summary>
     public int DirectSlot => _xslot;
@@ -59,6 +65,7 @@ public sealed unsafe class SdlGamepadSource : IDisposable
                 var name = Str(SDL_GetGamepadNameForID(id)) ?? "Gamepad";
                 if (DeviceInfo.Classify(vid, pid, name) == SaberMode.XInput) continue; // X-input pads are read directly below
                 var path = Str(SDL_GetGamepadPathForID(id)) ?? $"sdl:{id}";
+                if (IsOwnVirtual(vid, path)) continue; // Spartan's own virtual DualShock 4 — never read ourselves back
                 list.Add(new DeviceInfo((int)id, name, vid, pid, path, false, true, false, false));
             }
             SDL_free((IntPtr)ids);
@@ -70,7 +77,14 @@ public sealed unsafe class SdlGamepadSource : IDisposable
                     list.Add(new DeviceInfo(-100 - slot, $"X-input controller (slot {slot + 1})", 0x045E, 0x028E, $"xinput:{slot}", false, true, false, false));
 
         bool changed = list.Count != _devices.Count || list.Zip(_devices).Any(z => z.First.Path != z.Second.Path);
+        var newcomer = _scannedOnce && changed ? list.FirstOrDefault(d => _devices.All(o => o.Path != d.Path)) : null;
+        _scannedOnce = true;
         _devices = list;
+        if (newcomer != null && FollowNew && (Current == null || Current.Path != newcomer.Path))
+        {
+            PreferredPath = newcomer.Path;
+            Open(newcomer);
+        }
         if (changed) DevicesChanged?.Invoke();
 
         if (_pad != IntPtr.Zero && !SDL_GamepadConnected(_pad)) Close();
@@ -102,11 +116,34 @@ public sealed unsafe class SdlGamepadSource : IDisposable
         _gyro = SDL_GamepadHasSensor(_pad, SensorType.Gyro) && SDL_SetGamepadSensorEnabled(_pad, SensorType.Gyro, true);
         _accel = SDL_GamepadHasSensor(_pad, SensorType.Accel) && SDL_SetGamepadSensorEnabled(_pad, SensorType.Accel, true);
         bool paddles = SDL_GamepadHasButton(_pad, Button.LeftPaddle1) || SDL_GamepadHasButton(_pad, Button.RightPaddle1);
-        Current = d with { HasGyro = _gyro, HasPaddles = paddles, HasLed = d.Mode == SaberMode.DS4 };
+        _touch = SDL_GetNumGamepadTouchpads(_pad) > 0;
+        Current = d with { HasGyro = _gyro, HasPaddles = paddles, HasLed = d.Mode is SaberMode.DS4 or SaberMode.DualSense };
         return true;
     }
 
     public bool IsOpen => _pad != IntPtr.Zero || _xslot >= 0;
+
+    /// <summary>SDL device path (\\?\HID#VID_054C&PID_05C4#8&abc&0&0000#{guid}) → device instance id (HID\VID_054C&PID_05C4\8&ABC&0&0000).</summary>
+    public static string PathToInstance(string path)
+    {
+        var p = path.StartsWith(@"\\?\") ? path[4..] : path;
+        var parts = p.Split('#');
+        return parts.Length >= 3 ? $"{parts[0]}\\{parts[1]}\\{parts[2]}".ToUpperInvariant() : p.ToUpperInvariant();
+    }
+
+    /// <summary>Spartan's own ViGEm DualShock 4 shows up as a Sony HID pad; recognise it by its place in the device tree.</summary>
+    private bool IsOwnVirtual(ushort vid, string path)
+    {
+        if (vid != 0x054C || !path.StartsWith(@"\\?\", StringComparison.Ordinal)) return false;
+        try
+        {
+            // Ask Windows only when a Sony path shows up that we haven't checked yet (SetupAPI is slow-ish).
+            if (_seenSony.Add(path))
+                _virtualInstances = XusbDevices.Enumerate().Where(d => d.IsVirtual).Select(d => d.InstanceId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return _virtualInstances.Contains(PathToInstance(path));
+        }
+        catch { return false; }
+    }
 
     public void Close()
     {
@@ -139,6 +176,12 @@ public sealed unsafe class SdlGamepadSource : IDisposable
         B(Button.DPadUp, Btn.DUp); B(Button.DPadDown, Btn.DDown); B(Button.DPadLeft, Btn.DLeft); B(Button.DPadRight, Btn.DRight);
         B(Button.LeftPaddle1, Btn.P1); B(Button.RightPaddle1, Btn.P2); B(Button.LeftPaddle2, Btn.P3); B(Button.RightPaddle2, Btn.P4);
         B(Button.Misc1, Btn.C); B(Button.Touchpad, Btn.Touch); B(Button.Misc2, Btn.Misc);
+        if (_touch)
+        {
+            byte down; float tx, ty, tp;
+            bool fing = SDL_GetGamepadTouchpadFinger(_pad, 0, 0, &down, &tx, &ty, &tp) && down != 0;
+            b |= _gestures.Feed(fing, tx, ty, (b & Btn.Touch) != 0, now);
+        }
         s.Buttons = b;
 
         const float S = 1f / 32767f;

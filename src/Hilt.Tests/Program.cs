@@ -758,5 +758,56 @@ T("a profile you make active stays active when other windows come to the front",
     Directory.Delete(dir, true);
 });
 
+T("touchpad: swipes pulse a virtual button, clicks report the half", () =>
+{
+    var g = new TouchGestures(); double t = 0; Btn seen = Btn.None;
+    for (int i = 0; i <= 10; i++, t += 0.02) g.Feed(true, 0.2f + i * 0.05f, 0.5f, false, t);   // finger slides right
+    for (int i = 0; i < 3; i++, t += 0.02) seen |= g.Feed(false, 0, 0, false, t);
+    True(seen.HasFlag(Btn.SwipeRight), "swipe right");
+    True(g.Feed(false, 0, 0, false, t + 1) == Btn.None, "pulse ends");
+    var up = new TouchGestures(); t = 10;
+    for (int i = 0; i <= 10; i++, t += 0.02) up.Feed(true, 0.5f, 0.8f - i * 0.05f, false, t);
+    True(up.Feed(false, 0, 0, false, t).HasFlag(Btn.SwipeUp), "swipe up");
+    var tap = new TouchGestures(); tap.Feed(true, 0.5f, 0.5f, false, 0); True(tap.Feed(false, 0, 0, false, 0.05) == Btn.None, "a tap isn't a swipe");
+    True(new TouchGestures().Feed(true, 0.2f, 0.5f, true, 0).HasFlag(Btn.TouchLeft), "left-half click");
+    True(new TouchGestures().Feed(true, 0.8f, 0.5f, true, 0).HasFlag(Btn.TouchRight), "right-half click");
+    True(Buttons.Physical.Contains(Btn.SwipeDown) && (ulong)Btn.TouchRight > uint.MaxValue, "64-bit buttons");
+});
+
+T("controller health: double-firing switch, drift and short trigger are reported", () =>
+{
+    var m = new HealthMonitor(); m.Start("054C:0CE6", "DualSense", new DateTime(2026, 12, 21)); double t = 0;
+    PadState P(Btn b = Btn.None, float lx = 0, float rt = 0) => new() { Buttons = b, LeftStick = new Vec2(lx, 0.0f), RightStick = new Vec2(0.07f, 0.06f), RightTrigger = rt };
+    for (int i = 0; i < 100; i++)
+    {
+        m.Feed(P(Btn.A), t); t += 0.08; m.Feed(P(), t); t += 0.01;        // normal press
+        if (i % 10 == 0) { m.Feed(P(Btn.A), t); t += 0.05; m.Feed(P(), t); t += 0.01; }   // bounce: re-press 10 ms after release
+        m.Feed(P(rt: 0.8f), t); t += 0.05;
+    }
+    for (int i = 0; i < 2000; i++, t += 0.01) m.Feed(P(), t);                   // resting with the right stick off-centre
+    for (int i = 0; i < 400; i++, t += 0.01) { float a = i * 0.05f; m.Feed(new PadState { LeftStick = new Vec2(MathF.Cos(a), MathF.Sin(a)) }, t); }
+    var r = m.Current;
+    True(r.Chatter.GetValueOrDefault("A") >= 9, $"chatter counted ({r.Chatter.GetValueOrDefault("A")})");
+    True(r.RestSamples > 1000 && r.RightRestX > 0.06f, "rest offset measured");
+    var dir = Path.Combine(Path.GetTempPath(), "health-" + Guid.NewGuid().ToString("N") + ".jsonl");
+    HealthStore.Save(r, dir); HealthStore.Save(r, dir);
+    var days = HealthStore.Load(dir); True(days.Count == 1 && days[0].Presses["A"] >= 220, "same day merges");
+    var rep = HealthReport.For(days);
+    True(rep.Any(f => f.Level == HealthReport.Level.Bad && f.Text.Contains("Double-fires")), "worn switch flagged");
+    True(rep.Any(f => f.Part == "Right stick" && f.Level == HealthReport.Level.Bad), "right stick drift flagged");
+    True(rep.Any(f => f.Part == "Right trigger"), "short trigger flagged");
+    File.Delete(dir);
+});
+
+T("controller identity, profile suggestion and virtual-device path matching", () =>
+{
+    var ds = new DeviceInfo(1, "DualSense Wireless Controller", 0x054C, 0x0CE6, @"\\?\HID#VID_054C&PID_0CE6&MI_03#7&1a2b&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", true, true, true, false);
+    True(ControllerKey.For(ds) == "054C:0CE6" && ControllerKey.Kind(ds) == "DualSense", "key + kind");
+    True(ControllerKey.SuggestProfile(ds, new[] { "Default", "DualSense", "Racing" }) == "DualSense", "suggests DualSense profile");
+    True(Hilt.Platform.SdlGamepadSource.PathToInstance(ds.Path) == @"HID\VID_054C&PID_0CE6&MI_03\7&1A2B&0&0000", Hilt.Platform.SdlGamepadSource.PathToInstance(ds.Path));
+    var xi = new DeviceInfo(-100, "X-input controller (slot 1)", 0x045E, 0x028E, "xinput:0", false, true, false, false);
+    True(ControllerKey.For(xi) == "xinput", "xinput key");
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

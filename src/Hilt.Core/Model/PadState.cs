@@ -2,7 +2,7 @@ namespace Hilt.Core.Model;
 
 /// <summary>Every physical input on the Saber Plus, plus outputs on an Xbox 360 pad.</summary>
 [Flags]
-public enum Btn : uint
+public enum Btn : ulong
 {
     None = 0,
     A = 1 << 0, B = 1 << 1, X = 1 << 2, Y = 1 << 3,
@@ -18,6 +18,9 @@ public enum Btn : uint
     // Virtual "buttons" created by Hilt
     LTDigital = 1 << 24, RTDigital = 1 << 25,
     GyroUp = 1 << 26, GyroDown = 1 << 27, GyroLeft = 1 << 28, GyroRight = 1 << 29,
+    // DualSense / DS4 touchpad gestures (v2.2): a swipe is a short press of a virtual button; left/right half = touchpad click side.
+    SwipeLeft = 1UL << 30, SwipeRight = 1UL << 31, SwipeUp = 1UL << 32, SwipeDown = 1UL << 33,
+    TouchLeft = 1UL << 34, TouchRight = 1UL << 35,
 }
 
 public static class Buttons
@@ -27,6 +30,7 @@ public static class Buttons
         Btn.A, Btn.B, Btn.X, Btn.Y, Btn.LB, Btn.RB, Btn.LS, Btn.RS, Btn.Back, Btn.Start, Btn.Guide,
         Btn.DUp, Btn.DDown, Btn.DLeft, Btn.DRight, Btn.P1, Btn.P2, Btn.P3, Btn.P4, Btn.M1, Btn.M2, Btn.C,
         Btn.Touch, Btn.Misc, Btn.LTDigital, Btn.RTDigital, Btn.GyroUp, Btn.GyroDown, Btn.GyroLeft, Btn.GyroRight,
+        Btn.SwipeLeft, Btn.SwipeRight, Btn.SwipeUp, Btn.SwipeDown, Btn.TouchLeft, Btn.TouchRight,
     };
 
     /// <summary>Buttons an Xbox 360 virtual pad can actually output.</summary>
@@ -39,6 +43,9 @@ public static class Buttons
         Btn.M1 => "Top L (M1)", Btn.M2 => "Top R (M2)", Btn.LTDigital => "LT click", Btn.RTDigital => "RT click",
         Btn.DUp => "D-pad Up", Btn.DDown => "D-pad Down", Btn.DLeft => "D-pad Left", Btn.DRight => "D-pad Right",
         Btn.LS => "L3", Btn.RS => "R3", Btn.Back => "View/Back", Btn.Start => "Menu/Start", Btn.Guide => "Home",
+        Btn.C => "C / Mic button", Btn.Touch => "Touchpad click",
+        Btn.SwipeLeft => "Touchpad swipe left", Btn.SwipeRight => "Touchpad swipe right", Btn.SwipeUp => "Touchpad swipe up", Btn.SwipeDown => "Touchpad swipe down",
+        Btn.TouchLeft => "Touchpad click left half", Btn.TouchRight => "Touchpad click right half",
         _ => b.ToString(),
     };
 }

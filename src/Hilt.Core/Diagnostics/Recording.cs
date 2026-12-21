@@ -42,7 +42,7 @@ public sealed class InputRecording
             float F(int i) => float.Parse(c[i], CultureInfo.InvariantCulture);
             r.Add(new PadState
             {
-                Time = double.Parse(c[0], CultureInfo.InvariantCulture), Buttons = (Btn)uint.Parse(c[1], CultureInfo.InvariantCulture),
+                Time = double.Parse(c[0], CultureInfo.InvariantCulture), Buttons = (Btn)ulong.Parse(c[1], CultureInfo.InvariantCulture),
                 LeftStick = new(F(2), F(3)), RightStick = new(F(4), F(5)), LeftTrigger = F(6), RightTrigger = F(7),
                 Gyro = new(F(8), F(9), F(10)), Accel = new(F(11), F(12), F(13)), HasMotion = F(12) != 0 || F(8) != 0,
             });

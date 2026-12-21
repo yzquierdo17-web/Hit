@@ -31,7 +31,7 @@ public sealed class MainWindow : Window
         ("Overview", new[] { "Dashboard", "Welcome" }),
         ("Aim", new[] { "Aim", "Pro Tuner", "Trainer", "Reports" }),
         ("Controller", new[] { "Profiles", "Buttons", "Sticks", "Triggers", "Gyro" }),
-        ("Tools", new[] { "Tester", "Audio", "Setup", "HID lab" }),
+        ("Tools", new[] { "Controller setup", "Controller health", "Tester", "Audio", "Setup", "HID lab" }),
     };
     private static readonly string[] PageNames = NavGroups.SelectMany(g => g.Pages).ToArray();
 
@@ -40,7 +40,7 @@ public sealed class MainWindow : Window
     {
         ["Welcome"] = "\uE8BC", ["Dashboard"] = "\uE7FC", ["Aim"] = "\uE1D3", ["Profiles"] = "\uE77B", ["Buttons"] = "\uE765",
         ["Sticks"] = "\uE7C9", ["Triggers"] = "\uE945", ["Gyro"] = "\uE7AD", ["Macros"] = "\uE8E9", ["Tester"] = "\uE9D9",
-        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5", ["Pro Tuner"] = "\uE71C", ["Trainer"] = "\uE916", ["Reports"] = "\uE9D2", ["Audio"] = "\uE7F5",
+        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5", ["Controller setup"] = "\uE710", ["Controller health"] = "\uE95E", ["Pro Tuner"] = "\uE71C", ["Trainer"] = "\uE916", ["Reports"] = "\uE9D2", ["Audio"] = "\uE7F5",
     };
 
     private readonly bool _selfTest;
@@ -131,6 +131,13 @@ public sealed class MainWindow : Window
 
         Ui.Changed = OnEdited;
         _rt.Notice += n => Dispatcher.InvokeAsync(() => Notify(n));
+        _rt.NewController += d => Dispatcher.InvokeAsync(() =>
+        {
+            if (_selfTest) return;
+            var kind = Hilt.Core.Features.ControllerKey.Kind(d);
+            Alert($"Spartan check: new controller — {kind}. Open Controller setup to get it ready (profile, calibration, hiding).");
+            if (IsVisible && WindowState != WindowState.Minimized) Go("Controller setup");
+        });
         _rt.ProfileChanged += () => Dispatcher.InvokeAsync(() =>
         {
             // Follow the active profile only when nothing is waiting to be applied.
@@ -172,7 +179,7 @@ public sealed class MainWindow : Window
     public void Rebuild()
     {
         if (_page != "Tester") _rt.Analyzing = false;
-        if (_page != "Pro Tuner") _pages.LeaveTuner();
+        if (_page != "Pro Tuner" && _page != "Controller setup") _pages.LeaveTuner();
         _content.Content = BuildPage(_page);
     }
 
@@ -184,6 +191,8 @@ public sealed class MainWindow : Window
             "Dashboard" => _pages.Dashboard(),
             "Aim" => _pages.AimPage(),
             "Pro Tuner" => _pages.TunerPage(),
+            "Controller setup" => _pages.ControllerSetupPage(),
+            "Controller health" => _pages.HealthPage(),
             "Trainer" => _pages.TrainerPage(),
             "Reports" => _pages.ReportsPage(),
             "Audio" => _pages.AudioPage(),
@@ -224,6 +233,7 @@ public sealed class MainWindow : Window
             case "Aim": _pages.TickAim(s); break;
             case "Trainer": _pages.TickTrainer(s); break;
             case "Pro Tuner": _pages.TickTuner(s); break;
+            case "Controller setup": _pages.TickTuner(s); break;
             case "Reports": _pages.TickReports(s); break;
         }
     }

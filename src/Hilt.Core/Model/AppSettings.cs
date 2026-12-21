@@ -28,6 +28,13 @@ public sealed class AppSettings
     /// until you pick another profile or choose "Switch by game". Empty = switch automatically by game.
     /// </summary>
     public string PinnedProfile { get; set; } = "";
+    /// <summary>Controller (VID:PID or "xinput") → profile it uses. Set when you make a profile active with that controller connected.</summary>
+    public Dictionary<string, string> ControllerProfiles { get; set; } = new();
+    /// <summary>Controllers that have been through (or skipped) the setup wizard.</summary>
+    public List<string> KnownControllers { get; set; } = new();
+    /// <summary>Switch to a controller as soon as it's plugged in or paired.</summary>
+    public bool FollowNewController { get; set; } = true;
+    public bool HealthTracking { get; set; } = true;
     public string LastProfile { get; set; } = "Default";
     public bool StartMinimized { get; set; }
     public bool StartWithWindows { get; set; }

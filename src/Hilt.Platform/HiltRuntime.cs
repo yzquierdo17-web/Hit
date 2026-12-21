@@ -134,6 +134,11 @@ public sealed class HiltRuntime : IDisposable
     });
     /// <summary>Raised on the engine thread. UI must marshal to its own thread.</summary>
     public event Action<string>? Notice;
+    /// <summary>A controller nobody has set up yet was connected (engine thread).</summary>
+    public event Action<DeviceInfo>? NewController;
+    public readonly Hilt.Core.Features.HealthMonitor Health = new();
+    private string _devKey = "";
+    public string ControllerKeyNow => _devKey;
     public event Action? ProfileChanged;
     public event Action<EngineEvent>? EngineEvent;
 
@@ -241,7 +246,8 @@ public sealed class HiltRuntime : IDisposable
         Settings.LastProfile = p.Name;
         EnsurePad();
         if (p.Rumble.Feedback) Source.Rumble(0.2f, 0.4f, 80);
-        if (p.Light.Enabled) Source.SetLed(p.Light.R, p.Light.G, p.Light.B);
+        if (p.Light.Enabled && !p.Light.BatteryColor) Source.SetLed(p.Light.R, p.Light.G, p.Light.B);
+        _lastLed = -10;
         ProfileChanged?.Invoke();
         if (announce) Notice?.Invoke($"Profile: {p.Name}");
     });
@@ -251,6 +257,9 @@ public sealed class HiltRuntime : IDisposable
     public void SelectProfile(Profile p)
     {
         Settings.PinnedProfile = p.Name;
+        // Remember this profile for the controller that's connected right now.
+        var key = Hilt.Core.Features.ControllerKey.For(Source.Current);
+        if (key.Length > 0) Settings.ControllerProfiles[key] = p.Name;
         try { Settings.Save(); } catch { }
         SwitchProfile(p);
     }
@@ -389,6 +398,7 @@ public sealed class HiltRuntime : IDisposable
         HighResTimer.BoostThread();
         double nextTick = 0; int slowSeconds = 0;
         Source.PreferredPath = Settings.PreferredDevicePath;
+        Source.FollowNew = Settings.FollowNewController;
         if (!Source.Init()) { _status = "SDL3 failed to start: " + Source.LastError; Notice?.Invoke(_status); }
         EnsurePad();
         var sw = Stopwatch.StartNew();
@@ -437,6 +447,7 @@ public sealed class HiltRuntime : IDisposable
                 bool firing = prof.AimOnBumpers ? (Engine.LastOutput.Buttons & Btn.RB) != 0 : Engine.LastOutput.RightTrigger >= 0.5f;
                 if (_haptic.Step(hs, firing, now)) Source.Rumble(0, hs.Strength, (uint)Math.Clamp(hs.PulseMs, 10, 120));
                 if (Settings.DriftWatch) Drift.Add(raw, now);
+                if (Settings.HealthTracking && _devKey.Length > 0) Health.Feed(raw, now);
             }
             if (Settings.MatchReports)
             {
@@ -469,6 +480,7 @@ public sealed class HiltRuntime : IDisposable
                 else if (Battery.Percent > 25) _lowWarned = false;
             }
 
+            if (now - lastFg > 0.5) ControllerCheck(now);
             if (now - lastFg > 0.5)
             {
                 lastFg = now;
@@ -560,10 +572,69 @@ public sealed class HiltRuntime : IDisposable
         EngineEvent?.Invoke(e);
     }
 
+    private double _healthSaved;
+
+    /// <summary>Per-controller profile, setup wizard trigger, battery light, health bookkeeping (twice a second).</summary>
+    private void ControllerCheck(double now)
+    {
+        var dev = Source.Current;
+        var key = Hilt.Core.Features.ControllerKey.For(dev);
+        if (key != _devKey)
+        {
+            SaveHealth();
+            _devKey = key;
+            if (dev != null) Health.Start(key, Hilt.Core.Features.ControllerKey.Kind(dev), DateTime.Today);
+            if (dev != null && _previewBase == null && Settings.ControllerProfiles.TryGetValue(key, out var pn)
+                && Store.Profiles.FirstOrDefault(p => p.Name == pn) is { } target && target != Engine.Profile)
+            {
+                Settings.PinnedProfile = target.Name;
+                SwitchProfile(target, true);
+                Notice?.Invoke($"{Hilt.Core.Features.ControllerKey.Kind(dev)} connected — using \"{target.Name}\"");
+            }
+            // Upgrading from before v2.2: the profile you already kept becomes this controller's profile.
+            if (dev != null && Settings.ControllerProfiles.Count == 0 && Pinned) Settings.ControllerProfiles[key] = Settings.PinnedProfile;
+            if (dev != null && !Settings.KnownControllers.Contains(key)) NewController?.Invoke(dev);
+        }
+        if (now - _healthSaved > 300) { _healthSaved = now; SaveHealth(); if (dev != null) Health.Start(key, Hilt.Core.Features.ControllerKey.Kind(dev), DateTime.Today); }
+        // Light bar shows battery: green → yellow → red.
+        var light = Engine.Profile.Light;
+        if (light.Enabled && light.BatteryColor && dev?.HasLed == true && now - _lastLed > 5)
+        {
+            _lastLed = now;
+            int pct = Battery.Percent;
+            if (pct >= 0)
+            {
+                (byte r, byte g, byte b) = pct >= 60 ? ((byte)0, (byte)220, (byte)90) : pct >= 30 ? ((byte)255, (byte)190, (byte)0) : ((byte)255, (byte)30, (byte)30);
+                Source.SetLed(r, g, b);
+            }
+        }
+    }
+    private double _lastLed = -10;
+
+    /// <summary>Writes the running health session to disk (and starts a fresh one) so the report is up to date.</summary>
+    public void FlushHealth()
+    {
+        using var done = new System.Threading.ManualResetEventSlim();
+        Post(() =>
+        {
+            SaveHealth();
+            var dev = Source.Current;
+            if (dev != null) Health.Start(_devKey, Hilt.Core.Features.ControllerKey.Kind(dev), DateTime.Today);
+            done.Set();
+        });
+        if (_run) done.Wait(300); else { SaveHealth(); }
+    }
+
+    public void SaveHealth()
+    {
+        try { if (Settings.HealthTracking) Hilt.Core.Features.HealthStore.Save(Health.Current); } catch { }
+    }
+
     public void Dispose()
     {
         _run = false;
         _thread?.Join(1500);
+        SaveHealth();
         Hook.Dispose();
         Remote?.Dispose();
     }
