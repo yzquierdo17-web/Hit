@@ -112,7 +112,7 @@ public sealed partial class Pages
                 var (mark, col) = f.Level switch { HealthReport.Level.Bad => ("✖", Ui.Bad), HealthReport.Level.Watch => ("!", Ui.Warn), _ => ("✔", Ui.Good) };
                 var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
                 var m = new TextBlock { Text = mark, Width = 22, Foreground = col, FontWeight = FontWeights.Bold };
-                DockPanel.SetDock(m, Dock.Left); row.Children.Add(m);
+                DockPanel.SetDock(m, System.Windows.Controls.Dock.Left); row.Children.Add(m);
                 row.Children.Add(Ui.Stack(new TextBlock { Text = f.Part, Foreground = Ui.Text, FontWeight = FontWeights.SemiBold },
                                           new TextBlock { Text = f.Text, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap, FontSize = 12 }));
                 body.Children.Add(row);
