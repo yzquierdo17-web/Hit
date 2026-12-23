@@ -233,10 +233,10 @@ public static class ClaudeClient
         req.Headers.Add("x-api-key", key);
         req.Headers.Add("anthropic-version", "2023-06-01");
         HttpResponseMessage resp;
-        try { resp = await Http.SendAsync(req, ct); }
+        try { resp = await Http.SendAsync(req, ct).ConfigureAwait(false); }
         catch (TaskCanceledException) { throw new InvalidOperationException("Claude took too long to answer. Try again."); }
         catch (HttpRequestException) { throw new InvalidOperationException("Couldn't reach Claude — check your internet connection."); }
-        var text = await resp.Content.ReadAsStringAsync(ct);
+        var text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode)
             throw new InvalidOperationException((int)resp.StatusCode switch
             {
@@ -317,7 +317,7 @@ public static class LocalAi
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            var json = await Http.GetStringAsync(Base(s) + "/api/tags", cts.Token);
+            var json = await Http.GetStringAsync(Base(s) + "/api/tags", cts.Token).ConfigureAwait(false);
             using var doc = System.Text.Json.JsonDocument.Parse(json);
             var names = doc.RootElement.TryGetProperty("models", out var m)
                 ? m.EnumerateArray().Select(x => x.GetProperty("name").GetString() ?? "").Where(x => x.Length > 0).ToList() : new List<string>();
@@ -334,9 +334,9 @@ public static class LocalAi
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, Base(s) + "/api/pull")
         { Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(new { model, stream = true }), Encoding.UTF8, "application/json") };
-        using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
-        using var stream = await resp.Content.ReadAsStreamAsync(ct);
+        using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         using var reader = new StreamReader(stream);
         string? line;
         while ((line = await reader.ReadLineAsync(ct)) != null)
@@ -358,7 +358,7 @@ public static class LocalAi
     /// <summary>Asks the local model; returns its text (JSON, as the system prompt asks). Frees GPU memory 2 min later.</summary>
     public static async Task<string> AskAsync(AppSettings s, string system, string user, byte[]? image = null, CancellationToken ct = default)
     {
-        var (running, models) = await StatusAsync(s);
+        var (running, models) = await StatusAsync(s).ConfigureAwait(false);
         if (!running) throw new InvalidOperationException("Local AI isn't running. Install Ollama (free) from AI Tuner → Free local AI, then open it once.");
         if (!HasModel(models, s.OllamaModel)) throw new InvalidOperationException($"The AI model isn't downloaded yet. Press \"Download the AI model\" in AI Tuner → Free local AI.");
         var userMsg = new Dictionary<string, object> { ["role"] = "user", ["content"] = user };
@@ -375,10 +375,10 @@ public static class LocalAi
         using var req = new HttpRequestMessage(HttpMethod.Post, Base(s) + "/api/chat")
         { Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
         HttpResponseMessage resp;
-        try { resp = await Http.SendAsync(req, ct); }
+        try { resp = await Http.SendAsync(req, ct).ConfigureAwait(false); }
         catch (TaskCanceledException) { throw new InvalidOperationException("The local AI took too long. Close the game or other heavy apps and try again."); }
         catch (HttpRequestException) { throw new InvalidOperationException("Couldn't reach the local AI — is Ollama running?"); }
-        var text = await resp.Content.ReadAsStringAsync(ct);
+        var text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode) throw new InvalidOperationException("Local AI error: " + (text.Length > 200 ? text[..200] : text));
         using var doc = System.Text.Json.JsonDocument.Parse(text);
         return doc.RootElement.TryGetProperty("message", out var msg) && msg.TryGetProperty("content", out var content) ? content.GetString() ?? "" : "";

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 using Hilt.Core.Features;
@@ -203,11 +204,12 @@ public static class SelfTest
                 });
                 Check("free local AI: missing Ollama is reported, never crashes", () =>
                 {
-                    var t = LocalAi.StatusAsync(new AppSettings { OllamaUrl = "http://127.0.0.1:9" });
-                    if (!t.Wait(5000)) throw new Exception("status check hung");
+                    var t = Task.Run(() => LocalAi.StatusAsync(new AppSettings { OllamaUrl = "http://127.0.0.1:9" }));
+                    if (!t.Wait(8000)) throw new Exception("status check hung");
                     if (t.Result.Running) throw new Exception("reported running with nothing there");
-                    try { LocalAi.AskAsync(new AppSettings { OllamaUrl = "http://127.0.0.1:9" }, "s", "u").GetAwaiter().GetResult(); throw new Exception("should have failed"); }
-                    catch (InvalidOperationException e) when (e.Message.Contains("Ollama")) { }
+                    var ask = Task.Run(() => LocalAi.AskAsync(new AppSettings { OllamaUrl = "http://127.0.0.1:9" }, "s", "u"));
+                    try { if (!ask.Wait(8000)) throw new Exception("ask hung"); throw new Exception("should have failed"); }
+                    catch (AggregateException e) when (e.InnerException is InvalidOperationException ie && ie.Message.Contains("Ollama")) { }
                     if (new AppSettings().AiMode != "local") throw new Exception("free local AI should be the default");
                 });
                 Check("backup", () => { var r = win.BackupNow(); if (!r.StartsWith("Backed up")) throw new Exception(r); });
