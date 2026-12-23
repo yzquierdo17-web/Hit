@@ -98,3 +98,56 @@ jobs:
             SpartanControllerPro-win-x64.zip
             SpartanControllerPro-setup.exe
           generate_release_notes: true
+
+  android:
+    # The Android companion app (SpartanRemote.apk).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        run: gradle -p android assembleRelease --no-daemon
+      - name: Collect APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk SpartanRemote.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SpartanRemote-android
+          path: SpartanRemote.apk
+
+  release:
+    # Publishes a GitHub release automatically whenever the app version changes, so Spartan's updater finds it.
+    needs: [ windows, android ]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Create release for a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(grep -oP '(?<=<Version>)[^<]+' src/Hilt.App/Hilt.App.csproj | head -1)
+          tag="v$ver"
+          if gh release view "$tag" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "::notice title=Release::$tag already published"
+            exit 0
+          fi
+          short=$(echo "$ver" | sed -E 's/\.0$//')
+          awk -v h="## New in $short" 'index($0,h)==1{f=1;next} /^## /{if(f)exit} f' README.md > notes.md
+          if [ ! -s notes.md ]; then echo "Spartan Controller Pro $ver" > notes.md; fi
+          printf '\n---\n**Windows:** download `SpartanControllerPro-setup.exe`. **Android remote:** download `SpartanRemote.apk`.\n' >> notes.md
+          gh release create "$tag" \
+            art/SpartanControllerPro-win-x64/SpartanControllerPro-setup.exe \
+            art/SpartanControllerPro-win-x64/SpartanControllerPro-win-x64.zip \
+            art/SpartanRemote-android/SpartanRemote.apk \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "Spartan Controller Pro $ver" --notes-file notes.md
+          echo "::notice title=Release::Published $tag"

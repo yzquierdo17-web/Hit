@@ -855,5 +855,17 @@ T("explain my settings and after-match suggestion", () =>
     True(s != null && s.Changes.Any(c => c.Id == "right.deadzone" && c.To < 0.05f), s?.Reply ?? "none");
 });
 
+T("command layer: voice/phone commands are unique and answered", () =>
+{
+    var dir = Path.Combine(Path.GetTempPath(), "hilt-cmd-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+    var store = new ProfileStore(dir); store.Load();
+    var rt = new Hilt.Platform.HiltRuntime(new AppSettings(), store, _ => null);
+    True(Hilt.Platform.HiltRuntime.Commands.Distinct().Count() == Hilt.Platform.HiltRuntime.Commands.Length, "no duplicate commands");
+    foreach (var c in Hilt.Platform.HiltRuntime.Commands.Where(c => c != "launch warzone"))
+        True(rt.RunCommand(c) != "Didn't catch that", "handled: " + c);
+    True(rt.RunCommand("make me win") == "Didn't catch that", "unknown");
+    Directory.Delete(dir, true);
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

@@ -9,7 +9,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Hilt</AssemblyName>
     <RootNamespace>Hilt.App</RootNamespace>
-    <Version>2.3.0</Version>
+    <Version>2.4.0</Version>
     <Product>Spartan Controller Pro</Product>
     <AssemblyTitle>Spartan Controller Pro</AssemblyTitle>
     <ApplicationIcon>Assets\spartan.ico</ApplicationIcon>
@@ -26,6 +26,7 @@
     <ProjectReference Include="..\Hilt.Core\Hilt.Core.csproj" />
     <ProjectReference Include="..\Hilt.Platform\Hilt.Platform.csproj" />
     <PackageReference Include="Nefarius.ViGEm.Client" Version="1.21.256" />
+    <PackageReference Include="System.Speech" Version="8.0.0" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\spartan.ico" />

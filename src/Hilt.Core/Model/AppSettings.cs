@@ -40,6 +40,12 @@ public sealed class AppSettings
     public string ClaudeModel { get; set; } = "claude-sonnet-5-5";
     /// <summary>After each match, suggest one change based on the stats.</summary>
     public bool AiAfterMatch { get; set; } = true;
+    /// <summary>Battle.net launch code for Warzone (Call of Duty HQ). Battle.net.exe --exec="launch CODE".</summary>
+    public string LaunchCode { get; set; } = "AUKS";
+    /// <summary>Full path to Battle.net.exe, if it isn't in the usual place.</summary>
+    public string BattleNetPath { get; set; } = "";
+    public bool VoiceEnabled { get; set; }
+    public bool VoiceSpeakReplies { get; set; } = true;
     public string LastProfile { get; set; } = "Default";
     public bool StartMinimized { get; set; }
     public bool StartWithWindows { get; set; }

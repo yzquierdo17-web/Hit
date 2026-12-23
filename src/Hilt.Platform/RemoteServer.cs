@@ -41,6 +41,7 @@ public sealed class RemoteServer : IDisposable
         _listener.Start();
         _cts = new CancellationTokenSource();
         _ = AcceptLoop(_cts.Token);
+        if (_rt.Settings.RemoteEnabled) _ = DiscoveryAsync(_cts.Token);
     }
 
     private async Task AcceptLoop(CancellationToken ct)
@@ -138,7 +139,24 @@ public sealed class RemoteServer : IDisposable
             turbo = s.TurboOn, output = s.OutputOn, auto = _rt.Settings.AutoSwitchProfiles,
             slowdown = p.AimSlowdown.Enabled, slowdownScale = p.AimSlowdown.Scale,
             sens = p.RightStick.Sensitivity, weapon = _rt.Engine.ActiveWeapon?.Name, inputHz = Math.Round(s.InputHz), game = s.Foreground,
+            sniper = _rt.Engine.PrecisionOn, quickFixes = Hilt.Core.Features.OfflineTuner.QuickFixes, match = LastMatch(),
         });
+    }
+
+    private static string? _matchCache; private static DateTime _matchAt;
+    private static string? LastMatch()
+    {
+        if (DateTime.UtcNow - _matchAt < TimeSpan.FromSeconds(30)) return _matchCache;
+        _matchAt = DateTime.UtcNow;
+        try
+        {
+            var all = Hilt.Core.Features.ReportStore.Load();
+            if (all.Count == 0) return _matchCache = null;
+            var last = all[^1];
+            var coach = Hilt.Core.Features.SessionCoach.Compare(last, all).FirstOrDefault() ?? "";
+            return _matchCache = $"{last.Started:MMM d, h:mm tt} · {last.Minutes:0} min · tracking {last.TrackingPercent:0}%. {coach}";
+        }
+        catch { return _matchCache = null; }
     }
 
     private string OverlayState()
@@ -169,6 +187,10 @@ public sealed class RemoteServer : IDisposable
                     _rt.Post(() => { var r = _rt.Active.RightStick; r.Sensitivity = Math.Clamp(r.Sensitivity + d, 0.3f, 2.5f); _rt.Dirty = true; });
                 return "ok";
             case "rumble": _rt.TestRumble(); return "ok";
+            case "quickfix": return int.TryParse(value, out var fi) ? _rt.ApplyQuickFix(fi) : "pick a fix";
+            case "undofix": return _rt.UndoQuickFix();
+            case "launch": _rt.RequestLaunch(); return "Running the pre-flight check on your PC…";
+            case "command": return HiltRuntime.Commands.Contains(value ?? "") ? _rt.RunCommand(value!) : "unknown command";
             case "weapon": _rt.Post(() => _rt.Engine.StepWeapon(1)); return "ok";
             case "calibrate":
                 _rt.Post(() => _rt.Engine.Gyro.BeginCalibration());
@@ -201,6 +223,25 @@ public sealed class RemoteServer : IDisposable
         await s.WriteAsync(bytes);
     }
 
+    /// <summary>
+    /// Lets the Android app find this PC: it broadcasts "SPARTAN_DISCOVER" on UDP port+1 and we answer with our port
+    /// and PC name. No PIN is revealed.
+    /// </summary>
+    private async Task DiscoveryAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var udp = new UdpClient(new IPEndPoint(IPAddress.Any, Port + 1));
+            var reply = Encoding.UTF8.GetBytes($"SPARTAN|{Port}|{Environment.MachineName}");
+            while (!ct.IsCancellationRequested)
+            {
+                var r = await udp.ReceiveAsync(ct);
+                if (Encoding.UTF8.GetString(r.Buffer).Trim() == "SPARTAN_DISCOVER") await udp.SendAsync(reply, r.RemoteEndPoint, ct);
+            }
+        }
+        catch { /* port busy or stopping */ }
+    }
+
     public void Dispose() { _cts?.Cancel(); try { _listener?.Stop(); } catch { } }
 
     private const string OverlayPage = """
@@ -225,43 +266,53 @@ poll();draw();
 """;
 
     private const string Page = """
-<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spartan remote</title>
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0F1015"><title>Spartan remote</title>
 <style>
-body{background:#121218;color:#E8E8F0;font-family:system-ui,sans-serif;margin:0;padding:16px}
-h1{color:#9B5CFF;font-size:22px;margin:0 0 4px} .dim{color:#9090A8;font-size:13px}
-.card{background:#1C1C26;border:1px solid #33334A;border-radius:12px;padding:14px;margin:12px 0}
-button,select,input{font:inherit;color:#E8E8F0;background:#262634;border:1px solid #33334A;border-radius:10px;padding:12px;width:100%;margin:4px 0}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:8px} .on{background:#9B5CFF;border-color:#9B5CFF}
-.big{font-size:28px;font-weight:600}
+*{box-sizing:border-box}body{background:#0F1015;color:#ECEDF3;font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:0;padding:16px 16px 32px}
+h1{font-size:20px;margin:0}.sub{color:#9497A8;font-size:12px}.dim{color:#9497A8;font-size:13px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:6px}.logo{width:36px;height:36px;border-radius:9px;background:linear-gradient(135deg,#8B5CF6,#4338CA);display:grid;place-items:center;font-weight:700}
+.card{background:#16171F;border:1px solid #2A2C38;border-radius:10px;padding:14px;margin:12px 0}
+.eye{color:#6B6E80;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;margin-bottom:6px}
+button,select,input{font:inherit;color:#ECEDF3;background:#1E2029;border:1px solid #30323F;border-radius:8px;padding:12px;width:100%;margin:4px 0}
+button:active{transform:scale(.98)}.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.on{background:#2C2648;border-color:#8B5CF6}
+.primary{background:linear-gradient(90deg,#8B5CF6,#6D62F4);border:0;font-weight:600}.launch{font-size:18px;padding:16px}
+.big{font-size:30px;font-weight:600}.good{color:#34D399}.bad{color:#F2607A}.warn{color:#F5B544}
 </style></head><body>
-<h1>HILT</h1><div class="dim">Saber Plus remote</div>
-<div id="login" class="card"><div>Enter the PIN shown in Spartan → Setup → Phone remote</div><input id="pin" inputmode="numeric" maxlength="6"><button onclick="savePin()">Connect</button><div id="err" class="dim"></div></div>
+<div class="top"><div class="logo">S</div><div><h1>Spartan</h1><div class="sub">Controller Pro · phone remote</div></div></div>
+<div id="login" class="card"><div>Enter the PIN shown in Spartan → Setup → Phone remote</div><input id="pin" inputmode="numeric" maxlength="6"><button class="primary" onclick="savePin()">Connect</button><div id="err" class="dim"></div></div>
 <div id="app" style="display:none">
  <div class="card"><div class="dim" id="dev">—</div><div class="big" id="bat">—</div><div class="dim" id="game"></div></div>
- <div class="card"><div class="dim">Profile</div><select id="prof" onchange="act('profile',this.value)"></select></div>
+ <button class="primary launch" onclick="act('launch')">▶  Launch Warzone</button>
+ <div class="card"><div class="eye">Profile</div><select id="prof" onchange="act('profile',this.value)"></select></div>
+ <div class="card"><div class="eye">AI quick fix</div><select id="fix"></select>
+  <div class="row"><button class="primary" onclick="act('quickfix',document.getElementById('fix').value)">Apply</button><button onclick="act('undofix')">Undo</button></div></div>
  <div class="card row">
-  <button id="gyro" onclick="act('gyro')">Gyro</button><button id="turbo" onclick="act('turbo')">Turbo</button>
-  <button id="slowdown" onclick="act('slowdown')">Aim slowdown</button><button id="output" onclick="act('output')">Send to games</button>
-  <button id="auto" onclick="act('auto')">Auto-switch</button><button onclick="act('rumble')">Test rumble</button>
+  <button id="gyro" onclick="act('gyro')">Gyro</button><button id="slowdown" onclick="act('slowdown')">Aim slowdown</button>
+  <button id="sniper" onclick="act('command','sniper mode')">Sniper mode</button><button id="output" onclick="act('output')">Send to games</button>
   <button id="weapon" onclick="act('weapon')" style="grid-column:span 2">Weapon</button>
  </div>
- <div class="card"><div class="dim">Right stick sensitivity: <span id="sens"></span></div>
+ <div class="card"><div class="eye">Last match</div><div id="match" class="dim">—</div></div>
+ <div class="card"><div class="dim">Right stick speed: <span id="sens"></span></div>
   <div class="row"><button onclick="act('sens','-0.05')">−</button><button onclick="act('sens','0.05')">+</button></div>
-  <button onclick="act('calibrate')">Calibrate gyro</button><div class="dim" id="msg"></div></div>
+  <div class="row"><button onclick="act('rumble')">Test rumble</button><button onclick="act('calibrate')">Calibrate gyro</button></div>
+  <div class="dim" id="msg"></div></div>
 </div>
 <script>
+const qp=new URLSearchParams(location.search).get('pin');if(qp)localStorage.setItem('hiltpin',qp);
 let pin=localStorage.getItem('hiltpin')||'';
 function savePin(){pin=document.getElementById('pin').value.trim();localStorage.setItem('hiltpin',pin);poll()}
 async function api(path,opts){const r=await fetch(path,Object.assign({headers:{'X-Pin':pin}},opts||{}));if(r.status==401){show(false,'Wrong PIN');throw 0}if(r.status==429){show(false,'Too many tries, wait a minute');throw 0}return r.json()}
 function show(ok,e){document.getElementById('login').style.display=ok?'none':'block';document.getElementById('app').style.display=ok?'block':'none';document.getElementById('err').textContent=e||''}
 function tog(id,v){document.getElementById(id).classList.toggle('on',!!v)}
+function fill(id,items,val){const sel=document.getElementById(id);if(sel.options.length!=items.length){sel.innerHTML='';items.forEach((p,i)=>{const o=document.createElement('option');o.textContent=p;o.value=val?i:p;sel.appendChild(o)})}return sel}
 async function poll(){if(!pin){show(false);return}try{const s=await api('/api/state');show(true);
- document.getElementById('dev').textContent=s.connected?(s.device+' · '+s.mode+' · '+s.inputHz+'/s'):'No controller';
- document.getElementById('bat').textContent=s.battery>=0?s.battery+'%':s.connection;
+ const d=document.getElementById('dev');d.textContent=s.connected?(s.device+' · '+s.mode+' · '+s.inputHz+'/s'):'No controller';d.className=s.connected?'dim':'bad';
+ document.getElementById('bat').textContent=s.battery>=0?s.battery+'%':(s.connection||'—');
  document.getElementById('game').textContent=s.game?('In front: '+s.game):'';
- const sel=document.getElementById('prof');if(sel.options.length!=s.profiles.length){sel.innerHTML='';s.profiles.forEach(p=>{const o=document.createElement('option');o.textContent=p;o.value=p;sel.appendChild(o)})}
- if(document.activeElement!==sel)sel.value=s.profile;
- tog('gyro',s.gyro);tog('turbo',s.turbo);tog('slowdown',s.slowdown);tog('output',s.output);tog('auto',s.auto);
+ const sel=fill('prof',s.profiles,false);if(document.activeElement!==sel)sel.value=s.profile;
+ fill('fix',s.quickFixes||[],true);
+ tog('gyro',s.gyro);tog('slowdown',s.slowdown);tog('output',s.output);tog('sniper',s.sniper);
+ document.getElementById('match').textContent=s.match||'No matches yet.';
  document.getElementById('sens').textContent=s.sens.toFixed(2);document.getElementById('weapon').textContent='Weapon: '+(s.weapon||'—')}catch(e){}}
 async function act(a,v){try{const r=await api('/api/do?action='+encodeURIComponent(a)+(v!==undefined?'&value='+encodeURIComponent(v):''),{method:'POST'});
  document.getElementById('msg').textContent=r.msg&&r.msg!='ok'?r.msg:'';poll()}catch(e){}}

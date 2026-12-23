@@ -188,22 +188,9 @@ public sealed class HiltRuntime : IDisposable
             d => { var r = Engine.Profile.RightStick; r.Sensitivity = Math.Clamp(r.Sensitivity + d * 0.05f, 0.3f, 2.5f); Dirty = true; }));
         Menu.Items.Add(new("AI quick fix", () => $"◀ {Hilt.Core.Features.OfflineTuner.QuickFixes[_aiFix]} ▶",
             d => _aiFix = (_aiFix + d + Hilt.Core.Features.OfflineTuner.QuickFixes.Length) % Hilt.Core.Features.OfflineTuner.QuickFixes.Length));
-        Menu.Items.Add(new("AI fix: ▶ apply  ◀ undo", () => _aiUndo == null ? "nothing applied" : $"applied: {_aiUndoName}", d =>
-        {
-            if (d > 0)
-            {
-                var plan = Hilt.Core.Features.OfflineTuner.Plan(Hilt.Core.Features.OfflineTuner.QuickFixes[_aiFix], Engine.Profile);
-                if (plan.Changes.Count == 0) { Notice?.Invoke("AI quick fix: nothing to change for that"); return; }
-                _aiUndo = plan.Changes; _aiUndoName = Hilt.Core.Features.OfflineTuner.QuickFixes[_aiFix];
-                plan.Apply(Engine.Profile); Dirty = true;
-                Notice?.Invoke("AI quick fix: " + string.Join(", ", plan.Changes.Select(c => $"{c.Label} {c.FromText}→{c.ToText}")));
-            }
-            else if (_aiUndo != null)
-            {
-                foreach (var c in _aiUndo) Hilt.Core.Features.SettingCatalog.Find(c.Id)?.Set(Engine.Profile, c.From);
-                Notice?.Invoke($"AI quick fix undone ({_aiUndoName})"); _aiUndo = null; Dirty = true;
-            }
-        }));
+        Menu.Items.Add(new("AI fix: ▶ apply  ◀ undo", () => _aiUndo == null ? "nothing applied" : $"applied: {_aiUndoName}",
+            d => { if (d > 0) ApplyQuickFix(_aiFix); else UndoQuickFix(); }));
+        Menu.Items.Add(new("Launch Warzone", () => "▶ check + launch", d => { if (d > 0) LaunchRequested?.Invoke(); }));
         Menu.Items.Add(new("Weapon", () => Engine.ActiveWeapon is { } w ? $"{w.Name} ({w.Scale * 100:0}% speed)" : "—", d => Engine.StepWeapon(d)));
         Menu.Items.Add(new("Sniper mode", () => Engine.PrecisionOn ? $"on ({Engine.Profile.Precision.Scale * 100:0}% speed)" : "off",
             _ => Engine.PrecisionOn = !Engine.PrecisionOn));
@@ -643,6 +630,94 @@ public sealed class HiltRuntime : IDisposable
         });
         if (_run) done.Wait(300); else { SaveHealth(); }
     }
+
+    /// <summary>Applies one of the built-in AI quick fixes to the active profile (live). Returns what changed.</summary>
+    public string ApplyQuickFix(int index)
+    {
+        var fixes = Hilt.Core.Features.OfflineTuner.QuickFixes;
+        index = Math.Clamp(index, 0, fixes.Length - 1);
+        string msg = "";
+        using var done = new System.Threading.ManualResetEventSlim();
+        Post(() =>
+        {
+            var plan = Hilt.Core.Features.OfflineTuner.Plan(fixes[index], Engine.Profile);
+            if (plan.Changes.Count == 0) msg = "Nothing to change for that.";
+            else
+            {
+                _aiUndo = plan.Changes; _aiUndoName = fixes[index];
+                plan.Apply(Engine.Profile); Dirty = true;
+                msg = string.Join(", ", plan.Changes.Select(c => $"{c.Label} {c.FromText}→{c.ToText}"));
+            }
+            done.Set();
+        });
+        if (_run) done.Wait(500);
+        Notice?.Invoke("AI quick fix: " + msg);
+        return msg;
+    }
+
+    public string UndoQuickFix()
+    {
+        string msg = "Nothing to undo.";
+        using var done = new System.Threading.ManualResetEventSlim();
+        Post(() =>
+        {
+            if (_aiUndo != null)
+            {
+                foreach (var c in _aiUndo) Hilt.Core.Features.SettingCatalog.Find(c.Id)?.Set(Engine.Profile, c.From);
+                msg = $"Undid \"{_aiUndoName}\"."; _aiUndo = null; Dirty = true;
+            }
+            done.Set();
+        });
+        if (_run) done.Wait(500);
+        Notice?.Invoke("AI quick fix: " + msg);
+        return msg;
+    }
+
+    /// <summary>Asks the app to run the Launch Warzone pre-flight (UI handles prompts and the launch).</summary>
+    public event Action? LaunchRequested;
+    public void RequestLaunch() => LaunchRequested?.Invoke();
+
+    /// <summary>
+    /// One command language for voice, the phone app and the quick menu. Returns a short spoken/visible reply.
+    /// </summary>
+    public string RunCommand(string cmd)
+    {
+        cmd = cmd.Trim().ToLowerInvariant();
+        var fixes = Hilt.Core.Features.OfflineTuner.QuickFixes;
+        switch (cmd)
+        {
+            case "sniper mode": case "sniper": Post(() => { Engine.PrecisionOn = !Engine.PrecisionOn; }); return "Sniper mode toggled";
+            case "next profile": Post(() => OnEngineEvent(Hilt.Core.Engine.EngineEvent.ProfileNext)); return "Next profile";
+            case "previous profile": Post(() => OnEngineEvent(Hilt.Core.Engine.EngineEvent.ProfilePrev)); return "Previous profile";
+            case "gyro on": Post(() => Engine.GyroUserEnabled = true); return "Gyro on";
+            case "gyro off": Post(() => Engine.GyroUserEnabled = false); return "Gyro off";
+            case "aim slowdown on": Post(() => { Engine.Profile.AimSlowdown.Enabled = true; Dirty = true; }); return "Aim slowdown on";
+            case "aim slowdown off": Post(() => { Engine.Profile.AimSlowdown.Enabled = false; Dirty = true; }); return "Aim slowdown off";
+            case "next weapon": Post(() => Engine.StepWeapon(1)); return "Next weapon";
+            case "previous weapon": Post(() => Engine.StepWeapon(-1)); return "Previous weapon";
+            case "turbo on": Post(() => Engine.TurboEnabled = true); return "Turbo on";
+            case "turbo off": Post(() => Engine.TurboEnabled = false); return "Turbo off";
+            case "pause": SetOutputEnabled(false); return "Paused — games get nothing";
+            case "resume": SetOutputEnabled(true); return "Sending to games";
+            case "battery": return Battery.Percent >= 0 ? $"Battery {Battery.Percent} percent" : "Battery level unknown";
+            case "fix floaty": return ApplyQuickFix(0);
+            case "fix overshoot": return ApplyQuickFix(1);
+            case "fix range": return ApplyQuickFix(2);
+            case "fix shaky": return ApplyQuickFix(3);
+            case "fix lag": return ApplyQuickFix(4);
+            case "fix drift": return ApplyQuickFix(5);
+            case "undo fix": return UndoQuickFix();
+            case "launch warzone": RequestLaunch(); return "Launching Warzone";
+            default: return "Didn't catch that";
+        }
+    }
+
+    public static readonly string[] Commands =
+    {
+        "sniper mode", "next profile", "previous profile", "gyro on", "gyro off", "aim slowdown on", "aim slowdown off",
+        "next weapon", "previous weapon", "turbo on", "turbo off", "pause", "resume", "battery",
+        "fix floaty", "fix overshoot", "fix range", "fix shaky", "fix lag", "fix drift", "undo fix", "launch warzone",
+    };
 
     public void SaveHealth()
     {

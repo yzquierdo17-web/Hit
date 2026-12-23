@@ -4,6 +4,12 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.4
+- **Automatic releases** — every new version is published on the Releases page with the installer, so Spartan's built-in updater finds it (Setup → Updates).
+- **Launch Warzone** (Dashboard, tray, quick menu, phone, voice) — checks the controller, turns the virtual pad on, offers to close other controller apps, fixes hiding, then starts Warzone through Battle.net.
+- **Android companion app** (`SpartanRemote.apk`) — finds your PC on Wi-Fi, then: battery, profile switching, AI quick fixes, last match, Launch Warzone, gyro/sniper/aim slowdown toggles.
+- **Voice commands** — offline Windows speech recognition, push-to-talk on any button: "sniper mode", "next profile", "battery", "fix floaty", "undo fix", "launch warzone", and more.
+
 ## New in 2.3 — AI Tuner
 - **Ask in plain English** ("my aim feels floaty and I overshoot up close") and get exact setting changes to review, tick and apply. Built-in offline assistant always works; **Claude mode** (your own Anthropic API key, stored encrypted) understands anything and explains its choices.
 - The AI can only change real Spartan settings, within safe limits; it never adds anti-recoil or anything that breaks game rules.

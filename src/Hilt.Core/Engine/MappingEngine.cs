@@ -3,7 +3,7 @@ using Hilt.Core.Processing;
 
 namespace Hilt.Core.Engine;
 
-public enum EngineEvent { ProfileNext, ProfilePrev, GyroToggled, GyroCalibrateStart, GyroCalibrateEnd, TurboToggled, LayerChanged, OverlayToggle, MenuOpen, MenuClose, PrecisionToggled, WeaponChanged }
+public enum EngineEvent { ProfileNext, ProfilePrev, GyroToggled, GyroCalibrateStart, GyroCalibrateEnd, TurboToggled, LayerChanged, OverlayToggle, MenuOpen, MenuClose, PrecisionToggled, WeaponChanged, VoiceStart, VoiceStop }
 
 /// <summary>
 /// The heart of Hilt: raw Saber Plus state in → processed virtual pad + keyboard/mouse out.
@@ -53,6 +53,8 @@ public sealed class MappingEngine
     public bool PrecisionActive { get; private set; }
     /// <summary>Index into Profile.Weapons (per-weapon sensitivity).</summary>
     public int WeaponIndex { get; set; }
+    /// <summary>Push-to-talk button for voice commands is held.</summary>
+    public bool VoiceHeld { get; private set; }
     private double _swapDownAt = -1;
     /// <summary>Weapon-swap follow: a quick tap of the swap button flips between primary and secondary presets.</summary>
     private void FollowSwap(PadState raw, double now)
@@ -141,7 +143,7 @@ public sealed class MappingEngine
         // ---------- collect actions ----------
         Btn padBtn = Btn.None; float extraLt = 0, extraRt = 0;
         var wantKeys = new HashSet<ushort>(); var wantMouse = new HashSet<int>();
-        bool gyroHeldAction = false, overlayHeld = false, precisionHeld = false;
+        bool gyroHeldAction = false, overlayHeld = false, precisionHeld = false, voiceHeld = false;
         var nowSeen = new HashSet<ActionBinding>();
         foreach (var a in active)
         {
@@ -176,6 +178,7 @@ public sealed class MappingEngine
                     break;
                 case ActionKind.TurboToggle: if (edge) { TurboEnabled = !TurboEnabled; Event?.Invoke(EngineEvent.TurboToggled); } break;
                 case ActionKind.Overlay: overlayHeld = true; break;
+                case ActionKind.Voice: voiceHeld = true; break;
                 case ActionKind.PrecisionHold: precisionHeld = true; break;
                 case ActionKind.WeaponNext: if (edge) StepWeapon(+1); break;
                 case ActionKind.WeaponPrev: if (edge) StepWeapon(-1); break;
@@ -287,6 +290,9 @@ public sealed class MappingEngine
         bool rtRemapped = p.Map.ContainsKey(Btn.RTDigital) || LayerHas(Btn.RTDigital);
         float outLt = Math.Max(ltRemapped ? 0 : ltv, extraLt);
         float outRt = Math.Max(rtRemapped ? 0 : rtv, extraRt);
+
+        // ---------- push-to-talk for voice commands ----------
+        if (voiceHeld != VoiceHeld) { VoiceHeld = voiceHeld; Event?.Invoke(voiceHeld ? EngineEvent.VoiceStart : EngineEvent.VoiceStop); }
 
         // ---------- quick menu: games get a neutral pad while it's open ----------
         if (overlayHeld != MenuOpen)

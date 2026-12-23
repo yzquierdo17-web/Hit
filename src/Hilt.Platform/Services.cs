@@ -255,3 +255,48 @@ public static class ClaudeClient
         return sb.ToString();
     }
 }
+
+/// <summary>Starts Warzone through Battle.net (Call of Duty can't be started from cod.exe directly).</summary>
+public static class GameLauncher
+{
+    public static string? FindBattleNet(AppSettings s)
+    {
+        if (!string.IsNullOrWhiteSpace(s.BattleNetPath) && File.Exists(s.BattleNetPath)) return s.BattleNetPath;
+        try
+        {
+            foreach (var p in Process.GetProcessesByName("Battle.net"))
+                using (p) { try { var f = p.MainModule?.FileName; if (f != null && File.Exists(f)) return f; } catch { } }
+        }
+        catch { }
+        if (OperatingSystem.IsWindows())
+            try
+            {
+                using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Battle.net");
+                if (k?.GetValue("InstallLocation") is string dir && File.Exists(Path.Combine(dir, "Battle.net.exe"))) return Path.Combine(dir, "Battle.net.exe");
+            }
+            catch { }
+        foreach (var d in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) })
+        {
+            var f = Path.Combine(d, "Battle.net", "Battle.net.exe");
+            if (File.Exists(f)) return f;
+        }
+        return null;
+    }
+
+    /// <summary>Returns a message for the user. Starting Battle.net with --exec opens it (if closed) and presses Play.</summary>
+    public static string Launch(AppSettings s)
+    {
+        var bnet = FindBattleNet(s);
+        if (bnet == null) return "Couldn't find Battle.net. Set its location in Setup → Launch Warzone.";
+        var code = string.IsNullOrWhiteSpace(s.LaunchCode) ? "AUKS" : s.LaunchCode.Trim();
+        try
+        {
+            Process.Start(new ProcessStartInfo(bnet, $"--exec=\"launch {code}\"") { UseShellExecute = false });
+            return $"Starting Warzone through Battle.net ({code})…";
+        }
+        catch (Exception e) { return "Couldn't start Battle.net: " + e.Message; }
+    }
+
+    public static bool GameRunning() =>
+        new[] { "cod", "cod24-cod", "cod25-cod", "BlackOps6", "ModernWarfare" }.Any(n => { try { var ps = Process.GetProcessesByName(n); bool r = ps.Length > 0; foreach (var p in ps) p.Dispose(); return r; } catch { return false; } });
+}

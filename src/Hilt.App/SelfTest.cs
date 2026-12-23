@@ -189,6 +189,18 @@ public static class SelfTest
                     if (Hilt.Core.Features.SettingsExplainer.Explain(win.Editing).Count < 4) throw new Exception("explainer too short");
                     win.Go("Dashboard"); Pump();
                 });
+                Check("v2.4: command layer, voice and launch wiring", () =>
+                {
+                    if (HiltRuntime.Commands.Length < 20) throw new Exception("commands missing");
+                    if (rt.RunCommand("nonsense") != "Didn't catch that") throw new Exception("unknown command not rejected");
+                    if (!rt.RunCommand("battery").StartsWith("Battery")) throw new Exception("battery reply");
+                    using var v = new VoiceControl(rt, _ => { });          // constructs without a microphone
+                    if (v.Ready) throw new Exception("voice should not start by itself");
+                    win.LaunchWarzone();                                    // no-op in self-test, must not throw
+                    if (rt.Menu.Items.All(i => i.Name != "Launch Warzone")) throw new Exception("quick menu missing Launch Warzone");
+                    if (GameLauncher.Launch(new AppSettings { BattleNetPath = @"C:\nope\Battle.net.exe" }) is var m && m.StartsWith("Starting") && GameLauncher.FindBattleNet(new AppSettings()) == null)
+                        throw new Exception("launch claimed success without Battle.net");
+                });
                 Check("backup", () => { var r = win.BackupNow(); if (!r.StartsWith("Backed up")) throw new Exception(r); });
             }
             app.Shutdown();

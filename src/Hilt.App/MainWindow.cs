@@ -131,6 +131,13 @@ public sealed class MainWindow : Window
 
         Ui.Changed = OnEdited;
         _rt.Notice += n => Dispatcher.InvokeAsync(() => Notify(n));
+        _rt.LaunchRequested += () => Dispatcher.InvokeAsync(() => LaunchWarzone(remote: true));
+        _rt.EngineEvent += e =>
+        {
+            if (e == Hilt.Core.Engine.EngineEvent.VoiceStart) Dispatcher.InvokeAsync(() => Voice?.Listen(true));
+            else if (e == Hilt.Core.Engine.EngineEvent.VoiceStop) Dispatcher.InvokeAsync(() => Voice?.Listen(false));
+        };
+        if (rt.Settings.VoiceEnabled && !selfTest) EnableVoice(true);
         _rt.NewController += d => Dispatcher.InvokeAsync(() =>
         {
             if (_selfTest) return;
@@ -484,6 +491,27 @@ public sealed class MainWindow : Window
         return IntPtr.Zero;
     }
 
+    // ------------------------------------------------------------------ launch + voice
+    private LaunchWindow? _launch;
+    public void LaunchWarzone(bool remote = false)
+    {
+        if (_selfTest) return;
+        if (_launch is { IsLoaded: true }) { _launch.Activate(); return; }
+        _launch = new LaunchWindow(_rt, remote);
+        if (IsVisible) _launch.Owner = this;
+        _launch.Show();
+    }
+
+    public VoiceControl? Voice { get; private set; }
+    public string EnableVoice(bool on)
+    {
+        _rt.Settings.VoiceEnabled = on; MarkSettingsChanged();
+        if (!on) { Voice?.Dispose(); Voice = null; return "Voice commands off."; }
+        Voice ??= new VoiceControl(_rt, m => Dispatcher.InvokeAsync(() => Notify(m)));
+        Voice.Start();
+        return Voice.Status;
+    }
+
     // ------------------------------------------------------------------ mini widget
     private MiniWidget _mini = null!;
     public void ToggleMini(bool on)
@@ -676,7 +704,7 @@ public sealed class MainWindow : Window
         var line = $"{DateTime.Now:HH:mm:ss}  {msg}";
         Notices.Add(line); if (Notices.Count > 200) Notices.RemoveAt(0);
         _pages.AddNotice(line);
-        if (msg.StartsWith("Profile:") ? _rt.Settings.ShowOverlayOnSwitch : msg.Contains("battery", StringComparison.OrdinalIgnoreCase) || msg.StartsWith("Turbo") || msg.StartsWith("Gyro") || msg.StartsWith("Sniper") || msg.StartsWith("Weapon") || msg.StartsWith("Send to games") || msg.StartsWith("Drift") || msg.StartsWith("Match report") || msg.StartsWith("Spartan check") || msg.Contains("ayer"))
+        if (msg.StartsWith("Profile:") ? _rt.Settings.ShowOverlayOnSwitch : msg.Contains("battery", StringComparison.OrdinalIgnoreCase) || msg.StartsWith("Turbo") || msg.StartsWith("Gyro") || msg.StartsWith("Sniper") || msg.StartsWith("Weapon") || msg.StartsWith("Send to games") || msg.StartsWith("Drift") || msg.StartsWith("Match report") || msg.StartsWith("Spartan check") || msg.StartsWith("Voice") || msg.StartsWith("AI quick fix") || msg.Contains("ayer"))
             _overlay.Flash(msg, 2);
     }
 
@@ -693,6 +721,7 @@ public sealed class MainWindow : Window
         if (_tray == null) return;
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Open Spartan", null, (_, _) => ShowMain());
+        menu.Items.Add("▶ Launch Warzone", null, (_, _) => LaunchWarzone());
         var profiles = new Forms.ToolStripMenuItem("Profile");
         foreach (var p in _rt.Store.Profiles)
         {
@@ -717,6 +746,7 @@ public sealed class MainWindow : Window
         if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
         _overlay.Close();
         try { _mini.Close(); } catch { }
+        try { Voice?.Dispose(); } catch { }
         _rt.Dispose();
         Application.Current.Shutdown();
     }

@@ -131,8 +131,12 @@ public sealed partial class Pages
         RunHealth();
         var healthCard = Ui.Card(Ui.Stack(health, Ui.Btn("Run check again", RunHealth)), "Health check");
 
+        var launch = new Button { Content = "▶  Launch Warzone", Style = Theme.Get("Primary"), FontSize = 16, Padding = new Thickness(22, 10, 22, 10), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 12),
+                                  ToolTip = "Checks your controller, hiding and other apps, fixes what it can, then starts Warzone through Battle.net" };
+        launch.Click += (_, _) => _win.LaunchWarzone();
         return Scroll(Ui.Stack(
             Ui.H1("Dashboard"),
+            launch,
             _pills,
             healthCard,
             fixCard,
@@ -715,7 +719,36 @@ public sealed partial class Pages
         bool hidhide = HidHide.Installed;
         var hideLog = Ui.Note("");
 
+        var voiceStatus = Ui.Note(_win.Voice?.Status ?? (st.VoiceEnabled ? "Starting…" : "Off"));
+        var pttButtons = Buttons.Physical.Where(b => b is not (Btn.LTDigital or Btn.RTDigital or Btn.GyroUp or Btn.GyroDown or Btn.GyroLeft or Btn.GyroRight)).ToList();
+        int ptt = Math.Max(0, pttButtons.IndexOf(Btn.P4));
+        var launchCard = Ui.Card(Ui.Stack(
+            Ui.Note("The Launch Warzone button checks your controller, closes other controller apps (if you say yes), fixes hiding, then starts Warzone through Battle.net."),
+            Ui.Labeled("Battle.net launch code", Ui.Input(st.LaunchCode, v => { st.LaunchCode = v.Trim(); _win.MarkSettingsChanged(); }, 140, app: true)),
+            Ui.Labeled("Battle.net.exe location", Ui.Input(st.BattleNetPath, v => { st.BattleNetPath = v.Trim().Trim('"'); _win.MarkSettingsChanged(); }, 360, app: true)),
+            Ui.Note($"Found: {GameLauncher.FindBattleNet(st) ?? "not found — paste the path above"}. \"AUKS\" is Call of Duty HQ (Warzone); change it only if Battle.net opens the wrong game."),
+            Ui.Row(Ui.Btn("Launch Warzone now", () => _win.LaunchWarzone(), primary: true))), "Launch Warzone");
+        var voiceCard = Ui.Card(Ui.Stack(
+            Ui.Check("Voice commands (offline)", () => st.VoiceEnabled, v => { voiceStatus.Text = _win.EnableVoice(v); }, app: true),
+            Ui.Check("Speak replies (\"Battery 80 percent\")", () => st.VoiceSpeakReplies, v => { st.VoiceSpeakReplies = v; _win.MarkSettingsChanged(); }, app: true),
+            voiceStatus,
+            Ui.Labeled("Push-to-talk button", Ui.Combo(pttButtons.Select(Buttons.Label).ToList(), ptt, i => ptt = i, 260)),
+            Ui.Btn("Use it for push-to-talk in every profile", () =>
+            {
+                var b = pttButtons[ptt];
+                if (MessageBox.Show($"{Buttons.Label(b)} will stop doing what it does now and become push-to-talk in every profile. OK?", "Spartan Controller Pro", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+                foreach (var prof in _rt.Store.Profiles) { prof.Map[b] = new ButtonMap { Tap = new ActionBinding { Kind = ActionKind.Voice } }; _rt.Store.Save(prof); }
+                _win.EditProfile(_rt.Active); _win.Notify($"Hold {Buttons.Label(b)} and speak");
+            }),
+            Ui.Note("Say: " + string.Join(" · ", HiltRuntime.Commands)),
+            Ui.Note("Uses Windows' built-in speech recognition — nothing leaves your PC. Needs a microphone (your headset mic works).")), "Voice commands");
+        var phoneCard = Ui.Card(Ui.Stack(
+            Ui.Note("Android app: download SpartanRemote.apk from the latest release (github.com/yzquierdo17-web/Hit/releases), open it on your phone and allow \"install unknown apps\" for your browser. It finds this PC on Wi-Fi by itself; enter the PIN below."),
+            Ui.Note(st.RemoteEnabled ? $"Phone remote is ON · PIN {st.RemotePin} · this PC: {RemoteServer.LanAddress()}:{st.RemotePort}" : "Turn on the phone remote below first (Phone remote → Enable)."),
+            Ui.Note("No Android? Open the same address in any phone browser.")), "Phone app");
+
         return Scroll(Ui.Stack(Ui.H1("Setup"),
+            launchCard, voiceCard, phoneCard,
             Ui.Card(Ui.Stack(
                 Ui.Check("Background checks (warn if Warzone could break)", () => st.Guardian, v => { st.Guardian = v; _win.MarkSettingsChanged(); }, app: true),
                 Ui.Check("Fix hiding automatically when Spartan starts", () => st.AutoRepairAtStartup, v => { st.AutoRepairAtStartup = v; _win.MarkSettingsChanged(); }, app: true),

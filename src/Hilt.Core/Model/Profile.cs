@@ -172,7 +172,7 @@ public sealed class FlickStickSettings
     public float Threshold { get; set; } = 0.9f;
 }
 
-public enum ActionKind { None, Button, Key, MouseButton, MouseWheel, Macro, Layer, LayerToggle, ProfileNext, ProfilePrev, GyroToggle, GyroCalibrate, TurboToggle, Overlay, PrecisionToggle, PrecisionHold, WeaponNext, WeaponPrev }
+public enum ActionKind { None, Button, Key, MouseButton, MouseWheel, Macro, Layer, LayerToggle, ProfileNext, ProfilePrev, GyroToggle, GyroCalibrate, TurboToggle, Overlay, PrecisionToggle, PrecisionHold, WeaponNext, WeaponPrev, Voice }
 
 /// <summary>What a source button does. Hold/double-tap/long-press variants are supported.</summary>
 public sealed class ActionBinding
