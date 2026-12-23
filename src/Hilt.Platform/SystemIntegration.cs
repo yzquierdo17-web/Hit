@@ -90,8 +90,9 @@ public static class HidHide
 
     public sealed record Status(bool Installed, bool CloakOn, bool HiltAllowed, List<string> Hidden, List<XusbDevices.Device> Xusb, bool Unknown = false)
     {
-        public List<XusbDevices.Device> RealVisible => Xusb.Where(d => !d.IsVirtual && !Hidden.Any(h => h.Equals(d.InstanceId, StringComparison.OrdinalIgnoreCase))).ToList();
-        public List<XusbDevices.Device> VirtualHidden => Xusb.Where(d => d.IsVirtual && Hidden.Any(h => h.Equals(d.InstanceId, StringComparison.OrdinalIgnoreCase))).ToList();
+        private bool IsHidden(XusbDevices.Device d) => d.AllIds.Any(id => Hidden.Any(h => h.Equals(id, StringComparison.OrdinalIgnoreCase)));
+        public List<XusbDevices.Device> RealVisible => Xusb.Where(d => !d.IsVirtual && !IsHidden(d)).ToList();
+        public List<XusbDevices.Device> VirtualHidden => Xusb.Where(d => d.IsVirtual && IsHidden(d)).ToList();
         public string Summary =>
             !Installed ? "HidHide not installed" :
             Unknown ? $"HidHide settings can't be read without admin · {Xusb.Count(d => !d.IsVirtual)} real controller(s) found ({Kinds}) — press Fix to hide them" :
@@ -105,18 +106,42 @@ public static class HidHide
         var xusb = XusbDevices.Enumerate();
         if (!Installed) return new Status(false, false, false, new(), xusb);
         var cloakText = Out("--cloak-state"); var appText = Out("--app-list"); var devText = Out("--dev-list");
-        if (cloakText.Trim().Length == 0 && appText.Trim().Length == 0 && devText.Trim().Length == 0)
+        bool? cloakCli = ParseCloak(cloakText);
+        if (cloakCli == null)   // CLI gave nothing usable (old/new output format, or needs admin): read HidHide's registry
         {
             var reg = ReadRegistry();
             if (!reg.Found) return new Status(true, false, false, new(), xusb, Unknown: true);
             var self = Environment.ProcessPath ?? "";
             return new Status(true, reg.Active, reg.Apps.Any(a => SamePath(a, self)), reg.Hidden, xusb);
         }
-        bool cloak = cloakText.Contains("true", StringComparison.OrdinalIgnoreCase);
         var exe = Environment.ProcessPath ?? "";
-        bool allowed = Quoted(appText).Any(a => SamePath(a, exe));
-        return new Status(true, cloak, allowed, Quoted(devText), xusb);
+        bool allowed = AppListed(appText, exe);
+        return new Status(true, cloakCli.Value, allowed, DeviceIds(devText), xusb);
     }
+
+    /// <summary>Reads HidHideCLI --cloak-state in any version's format ("true", "--cloak-on", "enabled"...). Null = unreadable.</summary>
+    public static bool? ParseCloak(string text)
+    {
+        var t = text.Trim().ToLowerInvariant();
+        if (t.Length == 0) return null;
+        if (t.Contains("true") || t.Contains("cloak-on") || t.Contains("enabled") || t == "on" || t.EndsWith(" on")) return true;
+        if (t.Contains("false") || t.Contains("cloak-off") || t.Contains("disabled") || t == "off" || t.EndsWith(" off")) return false;
+        return null;
+    }
+
+    /// <summary>True if the app list (quoted, JSON-escaped or plain lines) contains this exe.</summary>
+    public static bool AppListed(string appText, string exe)
+    {
+        var text = appText.Replace(@"\\", @"\");
+        if (Quoted(text).Any(a => SamePath(a, exe))) return true;
+        string tail = exe.Length > 2 && exe[1] == ':' ? exe[2..] : exe;
+        return tail.Length > 3 && text.Contains(tail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Device instance ids in HidHideCLI --dev-list output, whatever its format.</summary>
+    public static List<string> DeviceIds(string devText) =>
+        System.Text.RegularExpressions.Regex.Matches(devText.Replace(@"\\", @"\"), @"(?:HID|USB|BTHENUM|BTHLEDEVICE|BTHLE|SWD)\\[^\s""',\]\}]+", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            .Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>
     /// One-click fix: allow Hilt, hide every REAL controller (X-input, DualSense, DS4, Switch), unhide Hilt's virtual
@@ -132,8 +157,9 @@ public static class HidHide
             return "Stopped: couldn't tell Spartan's virtual controller apart from the real one, so nothing was hidden. Use the HidHide app instead (Devices tab → tick only your real controller).";
         // HidHide changes need admin: run every command in one elevated script (one Windows prompt).
         var lines = new List<string> { "@echo off", $"\"{cli}\" --app-reg \"{Environment.ProcessPath}\"" };
-        lines.AddRange(devs.Where(d => !d.IsVirtual).Select(d => $"\"{cli}\" --dev-hide \"{d.InstanceId}\""));
-        lines.AddRange(devs.Where(d => d.IsVirtual).Select(d => $"\"{cli}\" --dev-unhide \"{d.InstanceId}\""));
+        // HidHide hides the HID side of an X-input pad (HID\VID_..&IG_00), so hide that as well as the X-input node.
+        lines.AddRange(devs.Where(d => !d.IsVirtual).SelectMany(d => d.AllIds).Select(id => $"\"{cli}\" --dev-hide \"{id}\""));
+        lines.AddRange(devs.Where(d => d.IsVirtual).SelectMany(d => d.AllIds).Select(id => $"\"{cli}\" --dev-unhide \"{id}\""));
         lines.Add($"\"{cli}\" --cloak-on");
         var script = Path.Combine(Path.GetTempPath(), "hilt-hidhide.cmd");
         File.WriteAllLines(script, lines);
@@ -183,7 +209,11 @@ public static class XusbDevices
     private static readonly System.Text.RegularExpressions.Regex VidRx = new(@"VID[_&](?:0002)?([0-9A-F]{4})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     private static readonly System.Text.RegularExpressions.Regex PidRx = new(@"PID[_&]([0-9A-F]{4})", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-    public sealed record Device(string InstanceId, string ParentId, bool IsVirtual, string Kind = "X-input");
+    public sealed record Device(string InstanceId, string ParentId, bool IsVirtual, string Kind = "X-input", List<string>? HidChildren = null)
+    {
+        /// <summary>The device plus the HID devices under it — HidHide lists and hides the HID ones.</summary>
+        public IEnumerable<string> AllIds => new[] { InstanceId }.Concat(HidChildren ?? new());
+    }
 
     /// <summary>Pulls the vendor id out of an instance id (USB "VID_054C" or Bluetooth "VID&0002054C").</summary>
     public static ushort VendorOf(string instanceId)
@@ -210,16 +240,24 @@ public static class XusbDevices
     public static List<Device> Enumerate()
     {
         var list = new List<Device>();
+        var hids = Interfaces(HidInterface);
         foreach (var (id, parents) in Interfaces(XusbInterface))
-            list.Add(new Device(id, parents.FirstOrDefault() ?? "", IsVirtual(id, parents), "X-input"));
-        foreach (var (id, parents) in Interfaces(HidInterface))
+            list.Add(new Device(id, parents.FirstOrDefault() ?? "", IsVirtual(id, parents), "X-input", HidChildrenOf(id, hids)));
+        foreach (var (id, parents) in hids)
         {
+            if (list.Any(d => d.HidChildren?.Contains(id, StringComparer.OrdinalIgnoreCase) == true)) continue;
             if (!HidPadVendors.Contains(VendorOf(id))) continue;
             if (list.Any(d => d.InstanceId.Equals(id, StringComparison.OrdinalIgnoreCase))) continue;
             list.Add(new Device(id, parents.FirstOrDefault() ?? "", IsVirtual(id, parents), KindOf(id)));
         }
         return list;
     }
+
+    /// <summary>HID devices that belong to an X-input pad: the ones under it in the device tree. (Not matched by
+    /// VID/PID: Spartan's virtual pad and an Xbox-mode Saber can share them.)</summary>
+    public static List<string> HidChildrenOf(string xusbId, IEnumerable<(string Id, List<string> Ancestors)> hids) =>
+        hids.Where(h => h.Ancestors.Any(a => a.Equals(xusbId, StringComparison.OrdinalIgnoreCase)))
+            .Select(h => h.Id).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Virtual if the device or any ancestor is a root-enumerated / ViGEm node.</summary>
     public static bool IsVirtual(string id, IReadOnlyList<string> ancestors) =>

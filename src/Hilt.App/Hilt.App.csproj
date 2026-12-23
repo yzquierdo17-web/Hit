@@ -9,7 +9,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Hilt</AssemblyName>
     <RootNamespace>Hilt.App</RootNamespace>
-    <Version>2.5.1</Version>
+    <Version>2.5.2</Version>
     <Product>Spartan Controller Pro</Product>
     <AssemblyTitle>Spartan Controller Pro</AssemblyTitle>
     <ApplicationIcon>Assets\spartan.ico</ApplicationIcon>

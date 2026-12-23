@@ -826,6 +826,28 @@ T("AI tuner (built-in): understands complaints, changes only real settings withi
     foreach (var fix in OfflineTuner.QuickFixes) True(OfflineTuner.Detect(fix).Count > 0, "quick fix understood: " + fix);
 });
 
+T("HidHide: reads any CLI format; X-input pad counts hidden when its HID side is", () =>
+{
+    var H = typeof(Hilt.Platform.HidHide);
+    True(Hilt.Platform.HidHide.ParseCloak("--cloak-on") == true && Hilt.Platform.HidHide.ParseCloak("true") == true, "cloak on formats");
+    True(Hilt.Platform.HidHide.ParseCloak("--cloak-off") == false, "cloak off");
+    True(Hilt.Platform.HidHide.ParseCloak("Access is denied.") == null && Hilt.Platform.HidHide.ParseCloak("") == null, "unreadable -> registry");
+    var exe = @"C:\Users\moise\AppData\Local\Programs\Hilt\Hilt.exe";
+    True(Hilt.Platform.HidHide.AppListed("--app-reg \"\\Device\\HarddiskVolume5\\Users\\moise\\AppData\\Local\\Programs\\Hilt\\Hilt.exe\"", exe), "quoted");
+    True(Hilt.Platform.HidHide.AppListed("[\"\\\\Device\\\\HarddiskVolume5\\\\Users\\\\moise\\\\AppData\\\\Local\\\\Programs\\\\Hilt\\\\Hilt.exe\"]", exe), "json");
+    True(Hilt.Platform.HidHide.AppListed(@"\Device\HarddiskVolume5\Users\moise\AppData\Local\Programs\Hilt\Hilt.exe", exe), "plain line");
+    True(!Hilt.Platform.HidHide.AppListed(@"\Device\HarddiskVolume5\Program Files\Other.exe", exe), "other app");
+    var ids = Hilt.Platform.HidHide.DeviceIds("[\"HID\\\\VID_045E&PID_028E&IG_00\\\\8&2a&0&0000\"]");
+    True(ids.Count == 1 && ids[0] == @"HID\VID_045E&PID_028E&IG_00\8&2a&0&0000", "json device id");
+    var usb = @"USB\VID_045E&PID_028E\1234";
+    var kids = Hilt.Platform.XusbDevices.HidChildrenOf(usb, new List<(string, List<string>)> {
+        (@"HID\VID_045E&PID_028E&IG_00\8&2a&0&0000", new List<string> { usb, @"USB\ROOT_HUB30\x" }),
+        (@"HID\VID_045E&PID_028E&IG_00\9&ff&0&0000", new List<string> { @"USB\VID_045E&PID_028E\other" }) });
+    True(kids.Count == 1 && kids[0].Contains("8&2a"), "only its own HID child (virtual pad with same VID/PID is not matched)");
+    var dev = new Hilt.Platform.XusbDevices.Device(usb, "", false, "X-input", kids);
+    var st = new Hilt.Platform.HidHide.Status(true, true, true, new List<string> { kids[0] }, new() { dev });
+    True(st.RealVisible.Count == 0 && st.Good, "hidden via HID child -> good");
+});
 T("AI tuner: free Claude.ai pasted reply (code block, extra text) is read", () =>
 {
     var p = new Profile();

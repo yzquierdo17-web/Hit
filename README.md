@@ -4,6 +4,9 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.5.2
+- **Hiding fix** — "Fix: hide the real controller" now hides the part of an X-input controller (Saber in Xbox mode) that HidHide actually lists, and the health check reads newer HidHide versions correctly instead of wrongly saying cloaking is off.
+
 ## New in 2.5.1
 - **Free Claude.ai** — use your free Claude.ai account with the AI Tuner, no API key: Copy for Claude.ai, paste into claude.ai, then paste Claude's reply back. Every change is shown before it's applied.
 
