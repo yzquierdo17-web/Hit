@@ -29,7 +29,7 @@ public sealed class MainWindow : Window
     private static readonly (string Section, string[] Pages)[] NavGroups =
     {
         ("Overview", new[] { "Dashboard", "Welcome" }),
-        ("Aim", new[] { "Aim", "Pro Tuner", "Trainer", "Reports" }),
+        ("Aim", new[] { "AI Tuner", "Aim", "Pro Tuner", "Trainer", "Reports" }),
         ("Controller", new[] { "Profiles", "Buttons", "Sticks", "Triggers", "Gyro" }),
         ("Tools", new[] { "Controller setup", "Controller health", "Tester", "Audio", "Setup", "HID lab" }),
     };
@@ -40,7 +40,7 @@ public sealed class MainWindow : Window
     {
         ["Welcome"] = "\uE8BC", ["Dashboard"] = "\uE7FC", ["Aim"] = "\uE1D3", ["Profiles"] = "\uE77B", ["Buttons"] = "\uE765",
         ["Sticks"] = "\uE7C9", ["Triggers"] = "\uE945", ["Gyro"] = "\uE7AD", ["Macros"] = "\uE8E9", ["Tester"] = "\uE9D9",
-        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5", ["Controller setup"] = "\uE710", ["Controller health"] = "\uE95E", ["Pro Tuner"] = "\uE71C", ["Trainer"] = "\uE916", ["Reports"] = "\uE9D2", ["Audio"] = "\uE7F5",
+        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5", ["AI Tuner"] = "\uE99A", ["Controller setup"] = "\uE710", ["Controller health"] = "\uE95E", ["Pro Tuner"] = "\uE71C", ["Trainer"] = "\uE916", ["Reports"] = "\uE9D2", ["Audio"] = "\uE7F5",
     };
 
     private readonly bool _selfTest;
@@ -147,6 +147,17 @@ public sealed class MainWindow : Window
             ApplyProfileAudio();
         });
         BeginEdit(_rt.Active);
+        _rt.Report += r => Dispatcher.InvokeAsync(() =>
+        {
+            if (_rt.Settings.AiAfterMatch)
+                try
+                {
+                    var plan = Hilt.Core.Features.OfflineTuner.AfterMatch(r, Hilt.Core.Features.ReportStore.Load(), _rt.Active);
+                    Pages.PendingMatchPlan = plan;
+                    if (plan != null) Notify("AI suggestion after this match: " + plan.Reply + " — see Reports");
+                }
+                catch { }
+        });
         _rt.Report += r => Dispatcher.InvokeAsync(() => { if (_page == "Reports") Rebuild(); string coach = "";
             try { coach = Hilt.Core.Features.SessionCoach.Compare(r, Hilt.Core.Features.ReportStore.Load()).FirstOrDefault() ?? ""; } catch { }
             _tray?.ShowBalloonTip(5000, "Spartan match report", coach.Length > 0 && !coach.StartsWith("Play") ? coach + "\n" + r.Summary : r.Summary, Forms.ToolTipIcon.None); });
@@ -190,6 +201,7 @@ public sealed class MainWindow : Window
             "Welcome" => _pages.Welcome(),
             "Dashboard" => _pages.Dashboard(),
             "Aim" => _pages.AimPage(),
+            "AI Tuner" => _pages.AiPage(),
             "Pro Tuner" => _pages.TunerPage(),
             "Controller setup" => _pages.ControllerSetupPage(),
             "Controller health" => _pages.HealthPage(),

@@ -809,5 +809,51 @@ T("controller identity, profile suggestion and virtual-device path matching", ()
     True(ControllerKey.For(xi) == "xinput", "xinput key");
 });
 
+T("AI tuner (built-in): understands complaints, changes only real settings within limits", () =>
+{
+    var p = new Profile(); p.RightStick.RampTime = 0.3f; p.AimSlowdown.Enabled = true; p.AimSlowdown.Scale = 0.6f;
+    var floaty = OfflineTuner.Plan("my aim feels floaty and slow", p);
+    True(floaty.Changes.Count >= 2 && floaty.Changes.Any(c => c.Id == "right.rampTime" && c.To < 0.3f), floaty.Reply);
+    var q = PlanBuilder.ProfileClone(p); floaty.Apply(q);
+    True(q.RightStick.RampTime < 0.3f && p.RightStick.RampTime == 0.3f, "apply works on a copy, original untouched");
+    var over = OfflineTuner.Plan("I keep overshooting people up close", new Profile());
+    True(over.Changes.Any(c => c.Id == "right.curve") && over.Changes.Any(c => c.Id == "aim.curveOn"), "overshoot + close range");
+    var lag = OfflineTuner.Plan("input feels laggy", new Profile { RightStick = { RcFilterHz = 10 } });
+    True(lag.Changes.Any(c => c.Id == "right.rcFilter" && c.To == 0) && lag.Tips.Count > 0, "lag");
+    True(OfflineTuner.Plan("asdf qwerty", new Profile()).Changes.Count == 0, "nonsense changes nothing");
+    var rec = OfflineTuner.Plan("give me anti recoil", new Profile());
+    True(rec.Changes.Count == 0 && rec.Tips.Any(t => t.Contains("won't move your aim")), "no anti-recoil");
+    foreach (var fix in OfflineTuner.QuickFixes) True(OfflineTuner.Detect(fix).Count > 0, "quick fix understood: " + fix);
+});
+
+T("AI tuner (Claude): unknown settings dropped, values clamped, screenshot values read", () =>
+{
+    var p = new Profile();
+    var json = "Sure! {\"reply\":\"Try this\",\"changes\":[{\"id\":\"right.deadzone\",\"value\":0.9,\"why\":\"x\"},{\"id\":\"anti.recoil\",\"value\":1},{\"id\":\"aim.slowdown\",\"value\":true},{\"id\":\"right.sensitivity\",\"value\":\"1.1\"}],\"tips\":[\"t\"],\"ingame\":[{\"setting\":\"Right Stick Min\",\"value\":\"0\"}]}";
+    var (plan, ingame) = ClaudePrompt.Parse(json, p);
+    True(plan.Reply == "Try this" && plan.Tips.Count == 1, "reply + tips");
+    True(plan.Changes.All(c => SettingCatalog.Find(c.Id) != null), "unknown setting dropped");
+    True(plan.Changes.First(c => c.Id == "right.deadzone").To == 0.25f, "clamped to max");
+    True(plan.Changes.Any(c => c.Id == "aim.slowdown") == !p.AimSlowdown.Enabled, "bool parsed");
+    True(plan.Changes.Any(c => c.Id == "right.sensitivity" && Math.Abs(c.To - 1.1f) < 1e-4), "string number parsed");
+    True(ingame.Count == 1 && ingame[0].Setting == "Right Stick Min", "in-game values");
+    True(ClaudePrompt.Parse("no json here", p).Plan.Changes.Count == 0, "plain text safe");
+    True(ClaudePrompt.User("help", p, null, null).Contains("right.deadzone"), "prompt lists settings");
+});
+
+T("explain my settings and after-match suggestion", () =>
+{
+    var p = Presets.All().First(x => x.Name.StartsWith("Competitive")); p.SetAimOnBumpers(true);
+    var ex = SettingsExplainer.Explain(p);
+    True(ex.Count >= 5 && ex.Any(l => l.Contains("LB")), string.Join(" | ", ex.Take(3)));
+    var t0 = new DateTime(2026, 12, 1);
+    MatchReport M(int d, double tr, float dz) => new() { Started = t0.AddDays(d), Minutes = 20, TrackingPercent = tr, AvgAdsSeconds = 1.0, RightDeadzone = dz, Profile = "X" };
+    var hist = new List<MatchReport> { M(1, 70, 0.03f), M(2, 71, 0.03f), M(3, 69, 0.03f), M(4, 72, 0.03f) };
+    var last = M(5, 50, 0.08f); hist.Add(last);
+    var q = new Profile(); q.RightStick.InnerDeadzone = 0.08f;
+    var s = OfflineTuner.AfterMatch(last, hist, q);
+    True(s != null && s.Changes.Any(c => c.Id == "right.deadzone" && c.To < 0.05f), s?.Reply ?? "none");
+});
+
 Console.WriteLine($"\n{pass} passed, {fail} failed");
 return fail == 0 ? 0 : 1;

@@ -177,6 +177,18 @@ public static class SelfTest
                     if (win.Icon == null) throw new Exception("window has no icon");
                     if (win.Title != "Spartan Controller Pro") throw new Exception("title is " + win.Title);
                 });
+                Check("AI tuner: built-in plan applies to the edit; quick menu has AI fixes", () =>
+                {
+                    win.Go("AI Tuner"); Pump(); win.TestTicks(); Pump();
+                    var plan = Hilt.Core.Features.OfflineTuner.Plan("aim feels floaty and laggy", win.Editing);
+                    if (plan.Changes.Count == 0) throw new Exception("no changes for a clear complaint");
+                    plan.Apply(win.Editing); Ui.Changed?.Invoke(); Pump();
+                    if (!win.Pending) throw new Exception("AI change didn't mark the profile edited");
+                    win.Discard(); Pump();
+                    if (!rt.Menu.Items.Any(i => i.Name == "AI quick fix")) throw new Exception("quick menu missing AI fix");
+                    if (Hilt.Core.Features.SettingsExplainer.Explain(win.Editing).Count < 4) throw new Exception("explainer too short");
+                    win.Go("Dashboard"); Pump();
+                });
                 Check("backup", () => { var r = win.BackupNow(); if (!r.StartsWith("Backed up")) throw new Exception(r); });
             }
             app.Shutdown();

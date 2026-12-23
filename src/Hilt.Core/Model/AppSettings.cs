@@ -35,6 +35,11 @@ public sealed class AppSettings
     /// <summary>Switch to a controller as soon as it's plugged in or paired.</summary>
     public bool FollowNewController { get; set; } = true;
     public bool HealthTracking { get; set; } = true;
+    /// <summary>Your Anthropic API key, encrypted with Windows DPAPI (only this Windows account can read it).</summary>
+    public string AnthropicKeyProtected { get; set; } = "";
+    public string ClaudeModel { get; set; } = "claude-sonnet-5-5";
+    /// <summary>After each match, suggest one change based on the stats.</summary>
+    public bool AiAfterMatch { get; set; } = true;
     public string LastProfile { get; set; } = "Default";
     public bool StartMinimized { get; set; }
     public bool StartWithWindows { get; set; }

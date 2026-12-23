@@ -196,6 +196,7 @@ public sealed partial class Pages
                 Ui.Row(Ui.Btn("End session now", () => { _rt.EndSessionNow(); _win.Notify("Session ended — report saved if it was over a minute"); }),
                        Ui.Check("Record match reports", () => _rt.Settings.MatchReports, v => { _rt.Settings.MatchReports = v; _win.MarkSettingsChanged(); }, app: true))), "Now"),
             CoachCard(reports),
+            AiMatchCard(reports),
             ProgressCard(reports),
             Ui.Card(Ui.Stack(tips.Count == 0 ? new UIElement[] { Ui.Note("Play a few sessions for coaching tips.") } : tips.Select(t => (UIElement)Ui.Label("•  " + t)).ToArray()), "Coach"),
             Ui.Card(list, "History"),

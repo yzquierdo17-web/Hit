@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Hilt.Core.Features;
+using Hilt.Core.Model;
 using Microsoft.Win32;
 
 namespace Hilt.Platform;
@@ -197,5 +198,60 @@ public static class GistBackup
         if (!resp.IsSuccessStatusCode) throw new InvalidOperationException($"GitHub said {(int)resp.StatusCode}. Check the token has the \"gist\" permission.");
         using var d = JsonDocument.Parse(text);
         return d.RootElement.GetProperty("id").GetString()!;
+    }
+}
+
+/// <summary>
+/// Talks to Claude (Anthropic API) with the user's own API key. The key is stored DPAPI-encrypted in settings and only
+/// ever sent to api.anthropic.com.
+/// </summary>
+public static class ClaudeClient
+{
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(90) };
+
+    public static bool HasKey(AppSettings s) => !string.IsNullOrEmpty(s.AnthropicKeyProtected);
+
+    public static void SaveKey(AppSettings s, string key) => s.AnthropicKeyProtected = string.IsNullOrWhiteSpace(key) ? "" : GistBackup.Protect(key.Trim());
+
+    /// <summary>Returns Claude's text, or throws with a plain-English message.</summary>
+    public static async Task<string> AskAsync(AppSettings s, string system, string user, byte[]? image = null, string mediaType = "image/png", CancellationToken ct = default)
+    {
+        if (!HasKey(s)) throw new InvalidOperationException("Add your Anthropic API key first (AI Tuner → Claude connection).");
+        string key;
+        try { key = GistBackup.Unprotect(s.AnthropicKeyProtected); }
+        catch { throw new InvalidOperationException("Couldn't read the saved API key on this Windows account — enter it again."); }
+
+        var content = new List<object>();
+        if (image != null) content.Add(new { type = "image", source = new { type = "base64", media_type = mediaType, data = Convert.ToBase64String(image) } });
+        content.Add(new { type = "text", text = user });
+        var body = new { model = string.IsNullOrWhiteSpace(s.ClaudeModel) ? "claude-sonnet-5-5" : s.ClaudeModel, max_tokens = 1500, system, messages = new[] { new { role = "user", content } } };
+
+        using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.anthropic.com/v1/messages")
+        {
+            Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"),
+        };
+        req.Headers.Add("x-api-key", key);
+        req.Headers.Add("anthropic-version", "2023-06-01");
+        HttpResponseMessage resp;
+        try { resp = await Http.SendAsync(req, ct); }
+        catch (TaskCanceledException) { throw new InvalidOperationException("Claude took too long to answer. Try again."); }
+        catch (HttpRequestException) { throw new InvalidOperationException("Couldn't reach Claude — check your internet connection."); }
+        var text = await resp.Content.ReadAsStringAsync(ct);
+        if (!resp.IsSuccessStatusCode)
+            throw new InvalidOperationException((int)resp.StatusCode switch
+            {
+                401 => "Claude rejected the API key. Check it at console.anthropic.com and enter it again.",
+                403 => "This API key isn't allowed to use that model.",
+                404 => $"Model \"{s.ClaudeModel}\" wasn't found — pick another in Claude connection.",
+                429 => "Too many requests or no credit left on the API account. Wait a moment or check your billing.",
+                529 or 503 => "Claude is busy right now. Try again in a minute.",
+                _ => $"Claude returned an error ({(int)resp.StatusCode}).",
+            });
+        using var doc = System.Text.Json.JsonDocument.Parse(text);
+        var sb = new StringBuilder();
+        if (doc.RootElement.TryGetProperty("content", out var arr))
+            foreach (var part in arr.EnumerateArray())
+                if (part.TryGetProperty("type", out var ty) && ty.GetString() == "text") sb.Append(part.GetProperty("text").GetString());
+        return sb.ToString();
     }
 }

@@ -138,6 +138,7 @@ public sealed class HiltRuntime : IDisposable
     public event Action<DeviceInfo>? NewController;
     public readonly Hilt.Core.Features.HealthMonitor Health = new();
     private string _devKey = "";
+    private int _aiFix; private List<Hilt.Core.Features.AiChange>? _aiUndo; private string _aiUndoName = "";
     public string ControllerKeyNow => _devKey;
     public event Action? ProfileChanged;
     public event Action<EngineEvent>? EngineEvent;
@@ -185,6 +186,24 @@ public sealed class HiltRuntime : IDisposable
             d => { var a = Engine.Profile.AimSlowdown; a.Scale = Math.Clamp(a.Scale + d * 0.05f, 0.2f, 1f); Dirty = true; }));
         Menu.Items.Add(new("Right stick sensitivity", () => $"{Engine.Profile.RightStick.Sensitivity:0.00}",
             d => { var r = Engine.Profile.RightStick; r.Sensitivity = Math.Clamp(r.Sensitivity + d * 0.05f, 0.3f, 2.5f); Dirty = true; }));
+        Menu.Items.Add(new("AI quick fix", () => $"◀ {Hilt.Core.Features.OfflineTuner.QuickFixes[_aiFix]} ▶",
+            d => _aiFix = (_aiFix + d + Hilt.Core.Features.OfflineTuner.QuickFixes.Length) % Hilt.Core.Features.OfflineTuner.QuickFixes.Length));
+        Menu.Items.Add(new("AI fix: ▶ apply  ◀ undo", () => _aiUndo == null ? "nothing applied" : $"applied: {_aiUndoName}", d =>
+        {
+            if (d > 0)
+            {
+                var plan = Hilt.Core.Features.OfflineTuner.Plan(Hilt.Core.Features.OfflineTuner.QuickFixes[_aiFix], Engine.Profile);
+                if (plan.Changes.Count == 0) { Notice?.Invoke("AI quick fix: nothing to change for that"); return; }
+                _aiUndo = plan.Changes; _aiUndoName = Hilt.Core.Features.OfflineTuner.QuickFixes[_aiFix];
+                plan.Apply(Engine.Profile); Dirty = true;
+                Notice?.Invoke("AI quick fix: " + string.Join(", ", plan.Changes.Select(c => $"{c.Label} {c.FromText}→{c.ToText}")));
+            }
+            else if (_aiUndo != null)
+            {
+                foreach (var c in _aiUndo) Hilt.Core.Features.SettingCatalog.Find(c.Id)?.Set(Engine.Profile, c.From);
+                Notice?.Invoke($"AI quick fix undone ({_aiUndoName})"); _aiUndo = null; Dirty = true;
+            }
+        }));
         Menu.Items.Add(new("Weapon", () => Engine.ActiveWeapon is { } w ? $"{w.Name} ({w.Scale * 100:0}% speed)" : "—", d => Engine.StepWeapon(d)));
         Menu.Items.Add(new("Sniper mode", () => Engine.PrecisionOn ? $"on ({Engine.Profile.Precision.Scale * 100:0}% speed)" : "off",
             _ => Engine.PrecisionOn = !Engine.PrecisionOn));

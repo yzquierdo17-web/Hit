@@ -4,6 +4,14 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.3 — AI Tuner
+- **Ask in plain English** ("my aim feels floaty and I overshoot up close") and get exact setting changes to review, tick and apply. Built-in offline assistant always works; **Claude mode** (your own Anthropic API key, stored encrypted) understands anything and explains its choices.
+- The AI can only change real Spartan settings, within safe limits; it never adds anti-recoil or anything that breaks game rules.
+- **After each match** it suggests one change from your stats (Reports page), or ask Claude about the match.
+- **In game**: quick menu → "AI quick fix" (floaty, overshoot, can't track at range, shaky, laggy, drift) with one-press apply/undo.
+- **Explain my settings** in plain English.
+- **Import from a screenshot**: paste a Warzone settings screenshot; Claude lists the in-game values and sets Spartan to match.
+
 ## New in 2.2
 - **Profile per controller** — plug in the Saber or the DualSense and Spartan switches to that controller's own profile (and its own calibration). Making a profile active remembers it for the connected controller.
 - **Follows a new controller** — switches to a controller as soon as it's plugged in or paired.
