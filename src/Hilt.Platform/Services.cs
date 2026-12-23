@@ -300,3 +300,87 @@ public static class GameLauncher
     public static bool GameRunning() =>
         new[] { "cod", "cod24-cod", "cod25-cod", "BlackOps6", "ModernWarfare" }.Any(n => { try { var ps = Process.GetProcessesByName(n); bool r = ps.Length > 0; foreach (var p in ps) p.Dispose(); return r; } catch { return false; } });
 }
+
+/// <summary>
+/// Free, offline AI through Ollama (ollama.com) running on this PC. No account or key; nothing leaves the PC.
+/// </summary>
+public static class LocalAi
+{
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(5) };
+    public const string DownloadUrl = "https://ollama.com/download/windows";
+
+    private static string Base(AppSettings s) => (string.IsNullOrWhiteSpace(s.OllamaUrl) ? "http://localhost:11434" : s.OllamaUrl).TrimEnd('/');
+
+    /// <summary>(running, models installed)</summary>
+    public static async Task<(bool Running, List<string> Models)> StatusAsync(AppSettings s)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            var json = await Http.GetStringAsync(Base(s) + "/api/tags", cts.Token);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var names = doc.RootElement.TryGetProperty("models", out var m)
+                ? m.EnumerateArray().Select(x => x.GetProperty("name").GetString() ?? "").Where(x => x.Length > 0).ToList() : new List<string>();
+            return (true, names);
+        }
+        catch { return (false, new List<string>()); }
+    }
+
+    public static bool HasModel(IEnumerable<string> models, string want) =>
+        models.Any(m => m.Equals(want, StringComparison.OrdinalIgnoreCase) || m.Equals(want + ":latest", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Downloads a model, reporting "status 45%" as it goes.</summary>
+    public static async Task PullAsync(AppSettings s, string model, Action<string> progress, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, Base(s) + "/api/pull")
+        { Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(new { model, stream = true }), Encoding.UTF8, "application/json") };
+        using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        resp.EnsureSuccessStatusCode();
+        using var stream = await resp.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(stream);
+        string? line;
+        while ((line = await reader.ReadLineAsync(ct)) != null)
+        {
+            try
+            {
+                using var d = System.Text.Json.JsonDocument.Parse(line);
+                var r = d.RootElement;
+                if (r.TryGetProperty("error", out var err)) throw new InvalidOperationException(err.GetString());
+                string st = r.TryGetProperty("status", out var x) ? x.GetString() ?? "" : "";
+                if (r.TryGetProperty("total", out var t) && r.TryGetProperty("completed", out var c) && t.GetInt64() > 0)
+                    st += $" {c.GetInt64() * 100 / t.GetInt64()}%  ({t.GetInt64() / 1_000_000} MB)";
+                progress(st);
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
+    }
+
+    /// <summary>Asks the local model; returns its text (JSON, as the system prompt asks). Frees GPU memory 2 min later.</summary>
+    public static async Task<string> AskAsync(AppSettings s, string system, string user, byte[]? image = null, CancellationToken ct = default)
+    {
+        var (running, models) = await StatusAsync(s);
+        if (!running) throw new InvalidOperationException("Local AI isn't running. Install Ollama (free) from AI Tuner → Free local AI, then open it once.");
+        if (!HasModel(models, s.OllamaModel)) throw new InvalidOperationException($"The AI model isn't downloaded yet. Press \"Download the AI model\" in AI Tuner → Free local AI.");
+        var userMsg = new Dictionary<string, object> { ["role"] = "user", ["content"] = user };
+        if (image != null) userMsg["images"] = new[] { Convert.ToBase64String(image) };
+        var body = new Dictionary<string, object>
+        {
+            ["model"] = s.OllamaModel,
+            ["messages"] = new object[] { new Dictionary<string, object> { ["role"] = "system", ["content"] = system }, userMsg },
+            ["stream"] = false,
+            ["format"] = "json",
+            ["keep_alive"] = "2m",
+            ["options"] = new Dictionary<string, object> { ["temperature"] = 0.2 },
+        };
+        using var req = new HttpRequestMessage(HttpMethod.Post, Base(s) + "/api/chat")
+        { Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+        HttpResponseMessage resp;
+        try { resp = await Http.SendAsync(req, ct); }
+        catch (TaskCanceledException) { throw new InvalidOperationException("The local AI took too long. Close the game or other heavy apps and try again."); }
+        catch (HttpRequestException) { throw new InvalidOperationException("Couldn't reach the local AI — is Ollama running?"); }
+        var text = await resp.Content.ReadAsStringAsync(ct);
+        if (!resp.IsSuccessStatusCode) throw new InvalidOperationException("Local AI error: " + (text.Length > 200 ? text[..200] : text));
+        using var doc = System.Text.Json.JsonDocument.Parse(text);
+        return doc.RootElement.TryGetProperty("message", out var msg) && msg.TryGetProperty("content", out var content) ? content.GetString() ?? "" : "";
+    }
+}

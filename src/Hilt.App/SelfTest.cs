@@ -201,6 +201,15 @@ public static class SelfTest
                     if (GameLauncher.Launch(new AppSettings { BattleNetPath = @"C:\nope\Battle.net.exe" }) is var m && m.StartsWith("Starting") && GameLauncher.FindBattleNet(new AppSettings()) == null)
                         throw new Exception("launch claimed success without Battle.net");
                 });
+                Check("free local AI: missing Ollama is reported, never crashes", () =>
+                {
+                    var t = LocalAi.StatusAsync(new AppSettings { OllamaUrl = "http://127.0.0.1:9" });
+                    if (!t.Wait(5000)) throw new Exception("status check hung");
+                    if (t.Result.Running) throw new Exception("reported running with nothing there");
+                    try { LocalAi.AskAsync(new AppSettings { OllamaUrl = "http://127.0.0.1:9" }, "s", "u").GetAwaiter().GetResult(); throw new Exception("should have failed"); }
+                    catch (InvalidOperationException e) when (e.Message.Contains("Ollama")) { }
+                    if (new AppSettings().AiMode != "local") throw new Exception("free local AI should be the default");
+                });
                 Check("backup", () => { var r = win.BackupNow(); if (!r.StartsWith("Backed up")) throw new Exception(r); });
             }
             app.Shutdown();

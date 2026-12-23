@@ -5,6 +5,9 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using System.Diagnostics;
+using System.Net.Http;
 using Hilt.Core.Features;
 using Hilt.Core.Model;
 using Hilt.Platform;
@@ -14,7 +17,8 @@ namespace Hilt.App;
 /// <summary>v2.3 AI Tuner: describe what feels wrong, get exact setting changes to review and apply.</summary>
 public sealed partial class Pages
 {
-    private bool _useClaude;
+    /// <summary>"builtin", "local" (free, Ollama) or "claude".</summary>
+    private string Mode => _rt.Settings.AiMode is "builtin" or "claude" ? _rt.Settings.AiMode : "local";
     private StackPanel? _aiOut, _explainOut, _shotOut;
     internal static AiPlan? PendingMatchPlan;
 
@@ -22,7 +26,7 @@ public sealed partial class Pages
     {
         var st = _rt.Settings;
         bool hasKey = ClaudeClient.HasKey(st);
-        if (!hasKey) _useClaude = false;
+        if (Mode == "claude" && !hasKey) st.AiMode = "local";
         _aiOut = new StackPanel(); _explainOut = new StackPanel(); _shotOut = new StackPanel();
 
         var box = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 64, FontSize = 14, Margin = new Thickness(0, 4, 0, 8),
@@ -30,24 +34,25 @@ public sealed partial class Pages
         var chips = new WrapPanel();
         foreach (var q in new[] { "My aim feels floaty", "I overshoot targets up close", "I can't track at long range", "My aim feels shaky", "Input feels laggy", "My stick drifts", "Aim assist feels weak" })
             chips.Children.Add(Ui.Btn(q, () => { box.Text = q; Ask(q); }));
-        var builtIn = new RadioButton { Content = "Built-in (offline, free)", IsChecked = !_useClaude, Foreground = Ui.Text, Margin = new Thickness(0, 0, 18, 0) };
-        var claude = new RadioButton { Content = hasKey ? "Claude (smarter, uses your API key)" : "Claude — add an API key below", IsChecked = _useClaude, IsEnabled = hasKey, Foreground = Ui.Text };
-        builtIn.Checked += (_, _) => _useClaude = false; claude.Checked += (_, _) => _useClaude = true;
+        var local = new RadioButton { Content = "Free local AI (smart, offline)", IsChecked = Mode == "local", Foreground = Ui.Text, Margin = new Thickness(0, 0, 18, 0) };
+        var builtIn = new RadioButton { Content = "Built-in (instant)", IsChecked = Mode == "builtin", Foreground = Ui.Text, Margin = new Thickness(0, 0, 18, 0) };
+        var claude = new RadioButton { Content = hasKey ? "Claude (your API key)" : "Claude (optional, needs a key)", IsChecked = Mode == "claude", IsEnabled = hasKey, Foreground = Ui.Text };
+        void SetMode(string m) { st.AiMode = m; _win.MarkSettingsChanged(); }
+        local.Checked += (_, _) => SetMode("local"); builtIn.Checked += (_, _) => SetMode("builtin"); claude.Checked += (_, _) => SetMode("claude");
 
         void Ask(string text)
         {
             if (string.IsNullOrWhiteSpace(text)) return;
             var analyzer = _trainer?.Analyzer;
-            if (!_useClaude) { ShowPlan(_aiOut!, OfflineTuner.Plan(text, P, analyzer)); return; }
-            _aiOut!.Children.Clear(); _aiOut.Children.Add(Ui.Note("Asking Claude…"));
+            if (Mode == "builtin") { ShowPlan(_aiOut!, OfflineTuner.Plan(text, P, analyzer)); return; }
             var prompt = ClaudePrompt.User(text, P, analyzer, ReportStore.Load());
-            RunClaude(_aiOut, prompt, null);
+            RunAi(_aiOut!, prompt, null, fallbackText: text);
         }
 
         var ask = Ui.Card(Ui.Stack(
             Ui.Note("Tell it what feels off in your own words. It changes only real Spartan settings, within safe limits, and shows every change before anything is applied."),
             box,
-            Ui.Row(builtIn, claude),
+            Ui.Row(local, builtIn, claude),
             Ui.Row(Ui.Btn("Ask", () => Ask(box.Text), primary: true)),
             Ui.Eyebrow("Or pick one"), chips,
             _aiOut), "Ask the AI tuner");
@@ -59,16 +64,14 @@ public sealed partial class Pages
                 _explainOut!.Children.Clear();
                 foreach (var line in SettingsExplainer.Explain(P, st)) _explainOut.Children.Add(new TextBlock { Text = "•  " + line, Foreground = Ui.Text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 2) });
             }, primary: true),
-            Ui.Btn("Ask Claude: what would you change?", () =>
+            Ui.Btn("Ask the AI: what would you change?", () =>
             {
-                if (!ClaudeClient.HasKey(st)) { _explainOut!.Children.Clear(); _explainOut.Children.Add(Ui.Note("Add an API key in Claude connection first.")); return; }
-                _explainOut!.Children.Clear(); _explainOut.Children.Add(Ui.Note("Asking Claude…"));
-                RunClaude(_explainOut, ClaudePrompt.User("Explain briefly what my current settings do for Warzone and suggest at most 3 improvements.", P, _trainer?.Analyzer, ReportStore.Load()), null);
+                RunAi(_explainOut!, ClaudePrompt.User("Explain briefly what my current settings do for Warzone and suggest at most 3 improvements.", P, _trainer?.Analyzer, ReportStore.Load()), null);
             })),
             _explainOut), "Explain my settings");
 
         var shot = Ui.Card(Ui.Stack(
-            Ui.Note("Got a screenshot of a pro player's (or your own) Warzone controller settings? Copy it and paste here, or pick the image file. Claude reads it, lists the in-game values, and sets up Spartan to match. Needs an API key."),
+            Ui.Note("Got a screenshot of a pro player's (or your own) Warzone controller settings? Copy it and paste here, or pick the image file. The AI reads it, lists the in-game values, and sets up Spartan to match (free local AI or Claude)."),
             Ui.Row(
                 Ui.Btn("Paste screenshot", () =>
                 {
@@ -96,7 +99,7 @@ public sealed partial class Pages
         var models = new[] { "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5" }.ToList();
         if (!models.Contains(st.ClaudeModel)) models.Insert(0, st.ClaudeModel);
         var conn = Ui.Card(Ui.Stack(
-            Ui.Note("Optional. Get a key at console.anthropic.com (API keys). It's pay-as-you-go: a tuning question costs about a cent. Spartan stores it encrypted on this PC and sends it only to Anthropic."),
+            Ui.Note("Completely optional — the free local AI does everything. If you'd rather use Claude, get a key at console.anthropic.com (pay-as-you-go, about a cent a question). Spartan stores it encrypted on this PC and sends it only to Anthropic."),
             Ui.Labeled("API key", keyBox),
             Ui.Row(
                 Ui.Btn("Save key", () => { ClaudeClient.SaveKey(st, keyBox.Password); keyBox.Clear(); _win.MarkSettingsChanged(); _win.Notify(ClaudeClient.HasKey(st) ? "Claude key saved" : "Key removed"); _win.Rebuild(); }, primary: true),
@@ -110,36 +113,81 @@ public sealed partial class Pages
             keyStatus,
             Ui.Labeled("Model", Ui.Combo(models, models.IndexOf(st.ClaudeModel), i => { st.ClaudeModel = models[i]; _win.MarkSettingsChanged(); }, 260)),
             Ui.Check("After each match, suggest one change from your stats", () => st.AiAfterMatch, v => { st.AiAfterMatch = v; _win.MarkSettingsChanged(); }, app: true),
-            Ui.Note("In game: hold Home for the quick menu → \"AI quick fix\" (choose with ◀ ▶), then \"AI fix\" ▶ to apply or ◀ to undo — no alt-tabbing.")), "Claude connection & options");
+            Ui.Note("In game: hold Home for the quick menu → \"AI quick fix\" (choose with ◀ ▶), then \"AI fix\" ▶ to apply or ◀ to undo — no alt-tabbing.")), "Options · Claude (optional)");
 
-        return Scroll(Ui.Stack(Ui.H1("AI Tuner"), ask, explain, shot, conn));
+        return Scroll(Ui.Stack(Ui.H1("AI Tuner"), ask, LocalAiCard(), explain, shot, conn));
     }
 
     private void ImportShot(byte[] img, string media)
     {
         _shotOut!.Children.Clear();
-        if (!ClaudeClient.HasKey(_rt.Settings)) { _shotOut.Children.Add(Ui.Note("Reading screenshots needs Claude — add an API key in Claude connection.")); return; }
-        _shotOut.Children.Add(Ui.Note("Claude is reading the screenshot…"));
+
         var prompt = ClaudePrompt.User("This is a screenshot of Call of Duty: Warzone controller settings. List every setting you can read in \"ingame\". " +
                                        "Then set Spartan's settings so the combination feels like those settings while leaving the in-game values as the player should copy them " +
                                        "(e.g. in-game stick min should become Spartan's deadzone only if you tell the player to set in-game min to 0). Explain briefly.", P, null, null);
-        RunClaude(_shotOut, prompt, (img, media));
+        RunAi(_shotOut, prompt, (img, media));
     }
 
-    private async void RunClaude(StackPanel output, string prompt, (byte[] Img, string Media)? image)
+    /// <summary>Asks the smart AI (free local model, or Claude when chosen). Built-in mode uses the local model for these too.</summary>
+    private async void RunAi(StackPanel output, string prompt, (byte[] Img, string Media)? image, string? fallbackText = null)
     {
+        var st = _rt.Settings;
+        bool claude = Mode == "claude" && ClaudeClient.HasKey(st);
+        output.Children.Clear();
+        output.Children.Add(Ui.Note(claude ? "Asking Claude…" : image != null ? "The local AI is reading the screenshot… (first time can take a minute)" : "The local AI is thinking… (first time can take ~20 s while it loads)"));
         try
         {
-            var text = await ClaudeClient.AskAsync(_rt.Settings, ClaudePrompt.System, prompt, image?.Img, image?.Media ?? "image/png");
+            var text = claude
+                ? await ClaudeClient.AskAsync(st, ClaudePrompt.System, prompt, image?.Img, image?.Media ?? "image/png")
+                : await LocalAi.AskAsync(st, ClaudePrompt.System, prompt, image?.Img);
             var (plan, ingame) = ClaudePrompt.Parse(text, P);
-            ShowPlan(output, plan, ingame);
+            ShowPlan(output, plan with { Source = claude ? "Claude" : $"Free local AI ({st.OllamaModel})" }, ingame);
         }
         catch (Exception e)
         {
             output.Children.Clear();
             output.Children.Add(new TextBlock { Text = "✖ " + e.Message, Foreground = Ui.Bad, TextWrapping = TextWrapping.Wrap });
-            output.Children.Add(Ui.Btn("Use the built-in assistant instead", () => { _useClaude = false; _win.Rebuild(); }));
+            if (fallbackText != null)
+            {
+                output.Children.Add(Ui.Note("Here's the built-in assistant's answer meanwhile:"));
+                var inner = new StackPanel(); output.Children.Add(inner);
+                ShowPlan(inner, OfflineTuner.Plan(fallbackText, P, _trainer?.Analyzer));
+            }
         }
+    }
+
+    /// <summary>Free local AI setup: install Ollama, download the model, check it works.</summary>
+    private UIElement LocalAiCard()
+    {
+        var st = _rt.Settings;
+        var status = new TextBlock { Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Text = "Checking…" };
+        var progress = Ui.Note("");
+        async void Check()
+        {
+            var (running, models) = await LocalAi.StatusAsync(st);
+            status.Text = !running ? "✖ Not installed or not running — step 1 below."
+                : LocalAi.HasModel(models, st.OllamaModel) ? $"✔ Ready — free local AI ({st.OllamaModel}) is set up."
+                : $"! Ollama is running, but the AI model isn't downloaded yet — step 2.";
+            status.Foreground = !running ? Ui.Bad : LocalAi.HasModel(models, st.OllamaModel) ? Ui.Good : Ui.Warn;
+        }
+        Check();
+        bool pulling = false;
+        return Ui.Card(Ui.Stack(
+            Ui.Note("Free forever: the AI runs on your own PC with Ollama (free app). No account, no key, nothing leaves your PC. It understands anything you type and reads settings screenshots."),
+            status,
+            Ui.Row(
+                Ui.Btn("1 · Get Ollama (free)", () => { try { Process.Start(new ProcessStartInfo(LocalAi.DownloadUrl) { UseShellExecute = true }); } catch { } }),
+                Ui.Btn("2 · Download the AI model", async () =>
+                {
+                    if (pulling) return; pulling = true;
+                    try { await LocalAi.PullAsync(st, st.OllamaModel, m => _win.Dispatcher.InvokeAsync(() => progress.Text = m)); progress.Text = "✔ Downloaded."; }
+                    catch (Exception e) { progress.Text = "✖ " + (e is HttpRequestException ? "Ollama isn't running — install it (step 1) and open it, then try again." : e.Message); }
+                    finally { pulling = false; Check(); }
+                }, primary: true),
+                Ui.Btn("Check again", Check)),
+            progress,
+            Ui.Labeled("Model", Ui.Input(st.OllamaModel, v => { st.OllamaModel = v.Trim(); _win.MarkSettingsChanged(); Check(); }, 220, app: true)),
+            Ui.Note("qwen2.5vl:3b is a 3.2 GB one-time download and needs about 4 GB of memory. It unloads itself 2 minutes after each question, so it doesn't take graphics memory from Warzone. Ask it between matches; in-game quick fixes use the instant built-in assistant.")), "Free local AI");
     }
 
     /// <summary>Shows a plan: the answer, tips, in-game values, and each change with a tick box, then Apply / Undo.</summary>
@@ -189,11 +237,9 @@ public sealed partial class Pages
         if (plan != null) ShowPlan(outp, plan);
         else outp.Children.Add(Ui.Note("Nothing stands out from your last match — your settings look right for how you played."));
         var body = Ui.Stack(outp);
-        if (ClaudeClient.HasKey(_rt.Settings))
-            body.Children.Add(Ui.Btn("Ask Claude about my last match", () =>
+        body.Children.Add(Ui.Btn("Ask the AI about my last match", () =>
             {
-                outp.Children.Clear(); outp.Children.Add(Ui.Note("Asking Claude…"));
-                RunClaude(outp, ClaudePrompt.User("Look at my last match compared with the others and suggest at most 2 changes.", P, _trainer?.Analyzer, reports), null);
+                RunAi(outp, ClaudePrompt.User("Look at my last match compared with the others and suggest at most 2 changes.", P, _trainer?.Analyzer, reports), null);
             }));
         return Ui.Card(body, "AI suggestion for your last match");
     }

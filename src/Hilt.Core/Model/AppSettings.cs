@@ -40,6 +40,11 @@ public sealed class AppSettings
     public string ClaudeModel { get; set; } = "claude-sonnet-5-5";
     /// <summary>After each match, suggest one change based on the stats.</summary>
     public bool AiAfterMatch { get; set; } = true;
+    /// <summary>Which AI answers free-text questions: "builtin", "local" (Ollama, free) or "claude" (API key).</summary>
+    public string AiMode { get; set; } = "local";
+    public string OllamaUrl { get; set; } = "http://localhost:11434";
+    /// <summary>Free local model; this one reads text and screenshots (≈3.2 GB download).</summary>
+    public string OllamaModel { get; set; } = "qwen2.5vl:3b";
     /// <summary>Battle.net launch code for Warzone (Call of Duty HQ). Battle.net.exe --exec="launch CODE".</summary>
     public string LaunchCode { get; set; } = "AUKS";
     /// <summary>Full path to Battle.net.exe, if it isn't in the usual place.</summary>
