@@ -165,10 +165,12 @@ public sealed partial class Pages
         async void Check()
         {
             var (running, models) = await LocalAi.StatusAsync(st);
+            try { status.Dispatcher.Invoke(() => {
             status.Text = !running ? "✖ Not installed or not running — step 1 below."
                 : LocalAi.HasModel(models, st.OllamaModel) ? $"✔ Ready — free local AI ({st.OllamaModel}) is set up."
                 : $"! Ollama is running, but the AI model isn't downloaded yet — step 2.";
             status.Foreground = !running ? Ui.Bad : LocalAi.HasModel(models, st.OllamaModel) ? Ui.Good : Ui.Warn;
+            }); } catch { /* window closed */ }
         }
         Check();
         bool pulling = false;
@@ -180,8 +182,10 @@ public sealed partial class Pages
                 Ui.Btn("2 · Download the AI model", async () =>
                 {
                     if (pulling) return; pulling = true;
-                    try { await LocalAi.PullAsync(st, st.OllamaModel, m => _win.Dispatcher.InvokeAsync(() => progress.Text = m)); progress.Text = "✔ Downloaded."; }
-                    catch (Exception e) { progress.Text = "✖ " + (e is HttpRequestException ? "Ollama isn't running — install it (step 1) and open it, then try again." : e.Message); }
+                    string done;
+                    try { await LocalAi.PullAsync(st, st.OllamaModel, m => progress.Dispatcher.InvokeAsync(() => progress.Text = m)); done = "✔ Downloaded."; }
+                    catch (Exception e) { done = "✖ " + (e is HttpRequestException ? "Ollama isn't running — install it (step 1) and open it, then try again." : e.Message); }
+                    try { progress.Dispatcher.Invoke(() => progress.Text = done); } catch { }
                     finally { pulling = false; Check(); }
                 }, primary: true),
                 Ui.Btn("Check again", Check)),
