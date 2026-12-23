@@ -115,7 +115,7 @@ public sealed partial class Pages
             Ui.Check("After each match, suggest one change from your stats", () => st.AiAfterMatch, v => { st.AiAfterMatch = v; _win.MarkSettingsChanged(); }, app: true),
             Ui.Note("In game: hold Home for the quick menu → \"AI quick fix\" (choose with ◀ ▶), then \"AI fix\" ▶ to apply or ◀ to undo — no alt-tabbing.")), "Options · Claude (optional)");
 
-        return Scroll(Ui.Stack(Ui.H1("AI Tuner"), ask, LocalAiCard(), explain, shot, conn));
+        return Scroll(Ui.Stack(Ui.H1("AI Tuner"), ask, ClaudeWebCard(), LocalAiCard(), explain, shot, conn));
     }
 
     private void ImportShot(byte[] img, string media)
@@ -154,6 +154,36 @@ public sealed partial class Pages
                 ShowPlan(inner, OfflineTuner.Plan(fallbackText, P, _trainer?.Analyzer));
             }
         }
+    }
+
+    /// <summary>Use a free Claude.ai account by copy and paste: no API key needed.</summary>
+    private UIElement ClaudeWebCard()
+    {
+        var q = Ui.Input("", _ => { }, 900, multiline: true, app: true); q.MinHeight = 50;
+        var reply = Ui.Input("", _ => { }, 900, multiline: true, app: true); reply.MinHeight = 90;
+        var outp = new StackPanel();
+        return Ui.Card(Ui.Stack(
+            Ui.Note("Works with the free Claude.ai account. 1) Type what feels off. 2) Press Copy for Claude.ai: it copies your question plus your current settings and opens claude.ai. Paste it there (Ctrl+V). You can attach a settings screenshot in Claude.ai too. 3) Copy Claude's whole reply and press Paste reply. Spartan shows every change before applying."),
+            q,
+            Ui.Row(
+                Ui.Btn("1 · Copy for Claude.ai", () =>
+                {
+                    var question = q.Text.Trim().Length > 0 ? q.Text.Trim() : "Look at my settings and suggest at most 3 improvements for Warzone.";
+                    var text = ClaudePrompt.System + "\n\n---\n\n" + ClaudePrompt.User(question, P, _trainer?.Analyzer, ReportStore.Load())
+                             + "\n\nReply with ONLY the JSON object described above, in one code block.";
+                    try { Clipboard.SetText(text); } catch { }
+                    try { Process.Start(new ProcessStartInfo("https://claude.ai/new") { UseShellExecute = true }); } catch { }
+                    _win.Notify("Copied: paste it into Claude.ai with Ctrl+V");
+                }, primary: true),
+                Ui.Btn("2 · Paste Claude's reply", () =>
+                {
+                    var text = reply.Text.Trim().Length > 0 ? reply.Text : (Clipboard.ContainsText() ? Clipboard.GetText() : "");
+                    outp.Children.Clear();
+                    if (text.Trim().Length == 0) { outp.Children.Add(Ui.Note("Copy Claude's reply first (the copy button under its answer).")); return; }
+                    try { var (plan, ingame) = ClaudePrompt.Parse(text, P); ShowPlan(outp, plan with { Source = "Claude.ai (free)" }, ingame); }
+                    catch (Exception e) { outp.Children.Add(new TextBlock { Text = "✖ Couldn't read that reply: " + e.Message + " Ask Claude to \"reply with only the JSON\" and try again.", Foreground = Ui.Bad, TextWrapping = TextWrapping.Wrap }); }
+                })),
+            Ui.Note("Or paste the reply here first:"), reply, outp), "Free Claude.ai (copy & paste)");
     }
 
     /// <summary>Free local AI setup: install Ollama, download the model, check it works.</summary>

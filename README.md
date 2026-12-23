@@ -4,6 +4,9 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.5.1
+- **Free Claude.ai** — use your free Claude.ai account with the AI Tuner, no API key: Copy for Claude.ai, paste into claude.ai, then paste Claude's reply back. Every change is shown before it's applied.
+
 ## New in 2.5
 - **Free AI** — the AI Tuner now runs a free AI model on your own PC through Ollama (ollama.com): no account, no API key, no cost, nothing leaves your PC. It understands anything you type and reads settings screenshots (model: qwen2.5vl:3b, 3.2 GB one-time download). One-click setup in AI Tuner → Free local AI. Claude is now completely optional.
 

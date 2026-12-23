@@ -826,6 +826,13 @@ T("AI tuner (built-in): understands complaints, changes only real settings withi
     foreach (var fix in OfflineTuner.QuickFixes) True(OfflineTuner.Detect(fix).Count > 0, "quick fix understood: " + fix);
 });
 
+T("AI tuner: free Claude.ai pasted reply (code block, extra text) is read", () =>
+{
+    var p = new Profile();
+    var pasted = "Here's what I'd change:\n\n```json\n{\n  \"reply\": \"Lower the deadzone\",\n  \"changes\": [ { \"id\": \"right.deadzone\", \"value\": 0.03, \"why\": \"less dead zone\" } ],\n  \"tips\": []\n}\n```\n\nHope that helps!";
+    var (plan, _) = ClaudePrompt.Parse(pasted, p);
+    True(plan.Reply == "Lower the deadzone" && plan.Changes.Count == 1 && plan.Changes[0].Id == "right.deadzone", "pasted reply parsed");
+});
 T("AI tuner (Claude): unknown settings dropped, values clamped, screenshot values read", () =>
 {
     var p = new Profile();
