@@ -316,7 +316,7 @@ public static class LocalAi
     {
         try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             var json = await Http.GetStringAsync(Base(s) + "/api/tags", cts.Token).ConfigureAwait(false);
             using var doc = System.Text.Json.JsonDocument.Parse(json);
             var names = doc.RootElement.TryGetProperty("models", out var m)
@@ -356,7 +356,11 @@ public static class LocalAi
     }
 
     /// <summary>Asks the local model; returns its text (JSON, as the system prompt asks). Frees GPU memory 2 min later.</summary>
-    public static async Task<string> AskAsync(AppSettings s, string system, string user, byte[]? image = null, CancellationToken ct = default)
+    private static readonly HttpClient Stream = new() { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+
+    /// <summary>Asks the local model. Streams the answer, so it keeps going as long as words keep arriving
+    /// (gives up only after a long silence) and reports progress ("loading…", "writing… 120 words").</summary>
+    public static async Task<string> AskAsync(AppSettings s, string system, string user, byte[]? image = null, CancellationToken ct = default, Action<string>? progress = null)
     {
         var (running, models) = await StatusAsync(s).ConfigureAwait(false);
         if (!running) throw new InvalidOperationException("Local AI isn't running. Install Ollama (free) from AI Tuner → Free local AI, then open it once.");
@@ -367,20 +371,50 @@ public static class LocalAi
         {
             ["model"] = s.OllamaModel,
             ["messages"] = new object[] { new Dictionary<string, object> { ["role"] = "system", ["content"] = system }, userMsg },
-            ["stream"] = false,
+            ["stream"] = true,
             ["format"] = "json",
             ["keep_alive"] = "2m",
-            ["options"] = new Dictionary<string, object> { ["temperature"] = 0.2 },
+            ["options"] = new Dictionary<string, object> { ["temperature"] = 0.2, ["num_predict"] = 700, ["num_ctx"] = 4096 },
         };
-        using var req = new HttpRequestMessage(HttpMethod.Post, Base(s) + "/api/chat")
-        { Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
-        HttpResponseMessage resp;
-        try { resp = await Http.SendAsync(req, ct).ConfigureAwait(false); }
-        catch (TaskCanceledException) { throw new InvalidOperationException("The local AI took too long. Close the game or other heavy apps and try again."); }
-        catch (HttpRequestException) { throw new InvalidOperationException("Couldn't reach the local AI — is Ollama running?"); }
-        var text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        if (!resp.IsSuccessStatusCode) throw new InvalidOperationException("Local AI error: " + (text.Length > 200 ? text[..200] : text));
-        using var doc = System.Text.Json.JsonDocument.Parse(text);
-        return doc.RootElement.TryGetProperty("message", out var msg) && msg.TryGetProperty("content", out var content) ? content.GetString() ?? "" : "";
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var firstWait = TimeSpan.FromMinutes(4);     // loading the model can be slow the first time
+        var gapWait = TimeSpan.FromSeconds(90);      // once writing, give up only after 90 s of silence
+        idle.CancelAfter(firstWait);
+        progress?.Invoke("Loading the AI model… (first time can take a minute or two)");
+        var sb = new StringBuilder();
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, Base(s) + "/api/chat")
+            { Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+            using var resp = await Stream.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, idle.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var err = await resp.Content.ReadAsStringAsync(idle.Token).ConfigureAwait(false);
+                throw new InvalidOperationException("Local AI error: " + (err.Length > 200 ? err[..200] : err));
+            }
+            using var st = await resp.Content.ReadAsStreamAsync(idle.Token).ConfigureAwait(false);
+            using var reader = new StreamReader(st);
+            int words = 0;
+            string? line;
+            while ((line = await reader.ReadLineAsync(idle.Token).ConfigureAwait(false)) != null)
+            {
+                if (line.Length == 0) continue;
+                idle.CancelAfter(gapWait);
+                using var d = System.Text.Json.JsonDocument.Parse(line);
+                var r = d.RootElement;
+                if (r.TryGetProperty("error", out var e)) throw new InvalidOperationException("Local AI error: " + e.GetString());
+                if (r.TryGetProperty("message", out var m) && m.TryGetProperty("content", out var c)) { sb.Append(c.GetString()); words++; }
+                if (words % 15 == 1) progress?.Invoke($"The AI is writing its answer… ({words} words)");
+                if (r.TryGetProperty("done", out var done) && done.GetBoolean()) break;
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new InvalidOperationException(sb.Length == 0
+                ? "The local AI didn't start answering. If Call of Duty or another game is open, close it (the AI needs the graphics card), then try again."
+                : "The local AI stopped answering part-way. Close heavy apps and try again.");
+        }
+        catch (HttpRequestException) { throw new InvalidOperationException("Couldn't reach the local AI — is Ollama running? (look for the llama icon by the clock)"); }
+        return sb.ToString();
     }
 }

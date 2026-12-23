@@ -139,7 +139,8 @@ public sealed partial class Pages
         {
             var text = claude
                 ? await ClaudeClient.AskAsync(st, ClaudePrompt.System, prompt, image?.Img, image?.Media ?? "image/png")
-                : await LocalAi.AskAsync(st, ClaudePrompt.System, prompt, image?.Img);
+                : await LocalAi.AskAsync(st, ClaudePrompt.System, prompt, image?.Img, default,
+                    m => output.Dispatcher.InvokeAsync(() => { if (output.Children.Count == 1 && output.Children[0] is TextBlock tb) tb.Text = m; }));
             var (plan, ingame) = ClaudePrompt.Parse(text, P);
             ShowPlan(output, plan with { Source = claude ? "Claude" : $"Free local AI ({st.OllamaModel})" }, ingame);
         }
