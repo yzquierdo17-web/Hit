@@ -742,9 +742,19 @@ public sealed partial class Pages
             }),
             Ui.Note("Say: " + string.Join(" · ", HiltRuntime.Commands)),
             Ui.Note("Uses Windows' built-in speech recognition — nothing leaves your PC. Needs a microphone (your headset mic works).")), "Voice commands");
+        static string FirewallText() => Firewall.Allowed()
+            ? (Firewall.OnPublicNetwork() ? "! Firewall OK, but Windows thinks this network is Public — set it to Private (Settings → Network & internet)." : "✔ Windows Firewall allows the phone app.")
+            : "✖ Windows Firewall isn't set up for the phone app yet — press Allow (one Windows prompt).";
+        var fwStatus = Ui.Note("Checking Windows Firewall…");
+        void RefreshFw() => System.Threading.Tasks.Task.Run(FirewallText).ContinueWith(t => { try { fwStatus.Dispatcher.Invoke(() => fwStatus.Text = t.Result); } catch { } });
+        RefreshFw();
         var phoneCard = Ui.Card(Ui.Stack(
             Ui.Note("Android app: download SpartanRemote.apk from the latest release (github.com/yzquierdo17-web/Hit/releases), open it on your phone and allow \"install unknown apps\" for your browser. It finds this PC on Wi-Fi by itself; enter the PIN below."),
-            Ui.Note(st.RemoteEnabled ? $"Phone remote is ON · PIN {st.RemotePin} · this PC: {RemoteServer.LanAddress()}:{st.RemotePort}" : "Turn on the phone remote below first (Phone remote → Enable)."),
+            Ui.Note(st.RemoteEnabled ? $"Phone remote is ON · PIN {st.RemotePin} · type this in the app if Search finds nothing: " + string.Join("  or  ", RemoteServer.LanAddresses().Select(x => $"{x}:{st.RemotePort}")) : "Turn on the phone remote below first (Phone remote → Enable)."),
+            fwStatus,
+            Ui.Row(Ui.Btn("Allow through Windows Firewall", () => { fwStatus.Text = "Waiting for Windows permission…"; System.Threading.Tasks.Task.Run(Firewall.Allow).ContinueWith(t => { try { fwStatus.Dispatcher.Invoke(() => fwStatus.Text = t.Result); } catch { } }); }, primary: true),
+                   Ui.Btn("Check", RefreshFw)),
+            Ui.Note("Phone and PC must be on the same home network (not guest Wi-Fi or mobile data). If your network is set to Public in Windows, change it to Private."),
             Ui.Note("No Android? Open the same address in any phone browser.")), "Phone app");
 
         return Scroll(Ui.Stack(Ui.H1("Setup"),

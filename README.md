@@ -4,6 +4,9 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.5.4
+- **Phone app fixes** — Setup → Phone app has "Allow through Windows Firewall" (one prompt; removes old block rules) and lists every address to type. The PC answers the app's search as soon as the phone remote is turned on (no restart). The app (1.1) tests the connection and says exactly what's wrong: firewall, remote off, or wrong PIN.
+
 ## New in 2.5.3
 - **Free local AI is more patient** — answers stream in with live progress ("writing… 45 words") and only time out after a long silence, so slower PCs (or a game holding the graphics card) no longer hit "took too long".
 

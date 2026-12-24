@@ -299,6 +299,63 @@ public static class XusbDevices
     }
 }
 
+/// <summary>Windows Firewall: lets the phone app reach Spartan on your home network.</summary>
+public static class Firewall
+{
+    public const string RuleName = "Spartan Controller Pro (phone remote)";
+
+    /// <summary>True if our allow rule exists for this exe. (A dismissed Windows prompt leaves a BLOCK rule instead.)</summary>
+    public static bool Allowed()
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("netsh", $"advfirewall firewall show rule name=\"{RuleName}\" verbose") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+            using var p = Process.Start(psi)!;
+            var read = p.StandardOutput.ReadToEndAsync();
+            if (!read.Wait(5000)) { try { p.Kill(); } catch { } return false; }
+            return read.Result.Contains(Environment.ProcessPath ?? "?", StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    /// <summary>One Windows prompt: removes old block rules for Spartan, then allows it on Private networks
+    /// (home Wi-Fi) for TCP and UDP. Only Spartan's own program is allowed, nothing else.</summary>
+    public static string Allow()
+    {
+        var exe = Environment.ProcessPath ?? "";
+        var lines = new[]
+        {
+            "@echo off",
+            $"netsh advfirewall firewall delete rule name=all program=\"{exe}\"",
+            $"netsh advfirewall firewall add rule name=\"{RuleName}\" dir=in action=allow program=\"{exe}\" enable=yes profile=private,domain",
+        };
+        var script = Path.Combine(Path.GetTempPath(), "spartan-firewall.cmd");
+        File.WriteAllLines(script, lines);
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden });
+            p?.WaitForExit(20000);
+        }
+        catch { return "Cancelled — Windows needs your permission to change the firewall."; }
+        return Allowed() ? "✔ Windows Firewall now lets your phone reach Spartan (home/private networks)." : "Couldn't confirm the firewall rule — try again.";
+    }
+
+    /// <summary>"Public" networks block the phone even with the rule; home Wi-Fi should be set to Private.</summary>
+    public static bool OnPublicNetwork()
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("powershell", "-NoProfile -Command \"(Get-NetConnectionProfile | Where-Object {$_.IPv4Connectivity -ne 'Disconnected'}).NetworkCategory\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+            using var p = Process.Start(psi)!;
+            var read = p.StandardOutput.ReadToEndAsync();
+            if (!read.Wait(6000)) { try { p.Kill(); } catch { } return false; }
+            var t = read.Result;
+            return t.Contains("Public", StringComparison.OrdinalIgnoreCase) && !t.Contains("Private", StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+}
+
 public static class Startup
 {
     private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";

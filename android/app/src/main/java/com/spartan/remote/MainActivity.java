@@ -80,6 +80,27 @@ public class MainActivity extends Activity {
         super.onBackPressed();
     }
 
+    /** Checks the PC answers and the PIN is right. Returns null when OK, otherwise a plain-English reason. */
+    private String test(String url, String pin) {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url + "/api/state?pin=" + java.net.URLEncoder.encode(pin, "UTF-8")).openConnection();
+            c.setConnectTimeout(4000); c.setReadTimeout(4000);
+            int code = c.getResponseCode();
+            c.disconnect();
+            if (code == 200) return null;
+            if (code == 401) return "Wrong PIN. Check Spartan → Setup → Phone app for the current PIN.";
+            if (code == 429) return "Too many wrong PINs — wait a minute and try again.";
+            if (code == 404) return "Spartan answered, but the phone remote is OFF. Turn it on in Spartan → Setup → Phone remote.";
+            return "Spartan answered with an error (" + code + "). Restart Spartan and try again.";
+        } catch (java.net.SocketTimeoutException e) {
+            return "Your PC didn't answer. In Spartan → Setup → Phone app press \"Allow through Windows Firewall\", and make sure the phone is on the same Wi-Fi as the PC (not guest Wi-Fi or mobile data).";
+        } catch (java.net.ConnectException e) {
+            return "Your PC refused the connection. Is Spartan running? Check the address matches the one in Spartan → Setup → Phone app.";
+        } catch (Exception e) {
+            return "Couldn't connect: " + e.getMessage() + ". Check the address and that the phone is on the same Wi-Fi.";
+        }
+    }
+
     // ------------------------------------------------------------------ setup: find the PC, enter the PIN
     private TextView label(String t, int size, int color, boolean bold) {
         TextView v = new TextView(this);
@@ -132,7 +153,7 @@ public class MainActivity extends Activity {
         col.addView(label("Shown in Spartan → Setup → Phone app.", 13, DIM, false));
         pin = field("6-digit PIN", prefs.getString("pin", ""), InputType.TYPE_CLASS_NUMBER);
         col.addView(pin);
-        Button connect = button("Connect", true);
+        final Button connect = button("Connect", true);
         col.addView(connect);
 
         search.setOnClickListener(v -> discover());
@@ -142,8 +163,18 @@ public class MainActivity extends Activity {
             if (a.isEmpty()) { status.setText("Search for your PC or type its address."); return; }
             if (p.length() < 4) { status.setText("Enter the PIN from Spartan."); return; }
             if (!a.contains(":")) a = a + ":47800";
-            prefs.edit().putString("url", "http://" + stripScheme(a)).putString("pin", p).apply();
-            showRemote();
+            final String url = "http://" + stripScheme(a);
+            status.setText("Connecting to " + stripScheme(a) + "…");
+            connect.setEnabled(false);
+            new Thread(() -> {
+                String problem = test(url, p);
+                runOnUiThread(() -> {
+                    connect.setEnabled(true);
+                    if (problem != null) { status.setText(problem); return; }
+                    prefs.edit().putString("url", url).putString("pin", p).apply();
+                    showRemote();
+                });
+            }).start();
         });
 
         ScrollView sv = new ScrollView(this);
@@ -196,7 +227,7 @@ public class MainActivity extends Activity {
     private void showFound(Map<String, String> pcs) {
         found.removeAllViews();
         if (pcs.isEmpty()) {
-            status.setText("No PC found. Check Spartan → Setup → Phone remote is on, the phone is on the same Wi-Fi, and Windows Firewall allowed Spartan. You can also type the address shown in Spartan.");
+            status.setText("No PC found. Check Spartan → Setup → Phone remote is on, the phone is on the same Wi-Fi, and in Spartan → Setup → Phone app you pressed \"Allow through Windows Firewall\". You can also type the address shown there.");
             return;
         }
         status.setText(pcs.size() == 1 ? "Found your PC — tap it, then enter the PIN." : "Found " + pcs.size() + " PCs — tap yours.");

@@ -29,10 +29,32 @@ public sealed class RemoteServer : IDisposable
         try
         {
             using var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-            s.Connect("192.168.0.1", 9); // no packets are sent; this just picks the LAN interface
+            s.Connect("8.8.8.8", 9); // no packets are sent; this just picks the interface of the default route (your Wi-Fi/Ethernet)
             return ((IPEndPoint)s.LocalEndPoint!).Address.ToString();
         }
         catch { return "localhost"; }
+    }
+
+    /// <summary>Every private IPv4 address of this PC's working network adapters (Wi-Fi/Ethernet first), for the phone.</summary>
+    public static List<string> LanAddresses()
+    {
+        var list = new List<string>();
+        try
+        {
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                         .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
+                                  && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback
+                                  && !n.Description.Contains("Virtual", StringComparison.OrdinalIgnoreCase)
+                                  && !n.Description.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase)
+                                  && !n.Description.Contains("VPN", StringComparison.OrdinalIgnoreCase)))
+                foreach (var a in ni.GetIPProperties().UnicastAddresses)
+                    if (a.Address.AddressFamily == AddressFamily.InterNetwork && IsLocal(a.Address) && !IPAddress.IsLoopback(a.Address))
+                        list.Add(a.Address.ToString());
+        }
+        catch { }
+        var main = LanAddress();
+        if (main != "localhost") { list.Remove(main); list.Insert(0, main); }
+        return list.Distinct().ToList();
     }
 
     public void Start()
@@ -41,7 +63,7 @@ public sealed class RemoteServer : IDisposable
         _listener.Start();
         _cts = new CancellationTokenSource();
         _ = AcceptLoop(_cts.Token);
-        if (_rt.Settings.RemoteEnabled) _ = DiscoveryAsync(_cts.Token);
+        _ = DiscoveryAsync(_cts.Token);   // always listening; answers only while the phone remote is on
     }
 
     private async Task AcceptLoop(CancellationToken ct)
@@ -236,7 +258,8 @@ public sealed class RemoteServer : IDisposable
             while (!ct.IsCancellationRequested)
             {
                 var r = await udp.ReceiveAsync(ct);
-                if (Encoding.UTF8.GetString(r.Buffer).Trim() == "SPARTAN_DISCOVER") await udp.SendAsync(reply, r.RemoteEndPoint, ct);
+                if (_rt.Settings.RemoteEnabled && IsLocal(r.RemoteEndPoint.Address) && Encoding.UTF8.GetString(r.Buffer).Trim() == "SPARTAN_DISCOVER")
+                    await udp.SendAsync(reply, r.RemoteEndPoint, ct);
             }
         }
         catch { /* port busy or stopping */ }

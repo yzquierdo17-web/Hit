@@ -81,6 +81,19 @@ public static class HealthCheck
         }
         catch (Exception e) { list.Add(new(Level.Warn, "HidHide check failed", e.Message)); }
 
+        if (rt.Settings.RemoteEnabled)
+        {
+            try
+            {
+                list.Add(Firewall.Allowed()
+                    ? (Firewall.OnPublicNetwork()
+                        ? new(Level.Warn, "Phone app: your network is set to Public", "Windows blocks phones on Public networks. Settings → Network & internet → your Wi-Fi/Ethernet → set Network profile to Private.")
+                        : new(Level.Ok, "Phone app can reach this PC", "Windows Firewall allows Spartan on your home network."))
+                    : new(Level.Warn, "Windows Firewall may block the phone app", "Setup → Phone app → \"Allow through Windows Firewall\"."));
+            }
+            catch { }
+        }
+
         var apps = ConflictingApps();
         list.Add(apps.Count == 0
             ? new(Level.Ok, "No other controller apps running", "Nothing else is creating virtual controllers or remapping input.")
