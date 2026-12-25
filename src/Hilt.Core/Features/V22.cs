@@ -33,8 +33,8 @@ public static class ControllerKey
         string? Has(params string[] c) => c.FirstOrDefault(x => names.Contains(x));
         return Kind(d) switch
         {
-            "DualSense" or "DualShock 4" => Has("DualSense", "CoD + Gyro (aim-assist friendly)", "Competitive — Max aim assist"),
-            "Saber Plus" or "Saber Plus (Switch mode)" or "X-input controller" => Has("Warzone (Saber Plus)", "Competitive — Max aim assist"),
+            "DualSense" or "DualShock 4" => Has(Sticky.Name, "DualSense", "CoD + Gyro (aim-assist friendly)", "Competitive — Max aim assist"),
+            "Saber Plus" or "Saber Plus (Switch mode)" or "X-input controller" => Has(Sticky.Name, "Competitive — Max aim assist", "Warzone (Saber Plus)"),
             _ => null,
         } ?? names.FirstOrDefault() ?? "Default";
     }

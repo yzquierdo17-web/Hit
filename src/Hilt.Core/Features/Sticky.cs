@@ -1,0 +1,167 @@
+using Hilt.Core.Model;
+using Hilt.Core.Profiles;
+
+namespace Hilt.Core.Features;
+
+/// <summary>
+/// "Spartan Sticky": a profile built to keep Call of Duty's own aim assist locked on as much as possible, for a
+/// player who aims on LB and fires on RB, fights close-to-mid range and tends to overshoot up close.
+///
+/// How it gets "sticky" without adding any aim help of its own:
+///  • Rotational aim assist only works at full strength while the right stick is tracking, so every tiny
+///    right-stick movement reaches the game: very small deadzone, no smoothing, no ramp, no stacked curves.
+///  • Overshooting throws the crosshair out of the assist "bubble". While aiming, a gentle ADS curve keeps the
+///    first part of the stick full-strength (so micro-tracking still registers) but tames the middle of the
+///    stick, where up-close overshoot happens. Full deflection stays 100% so fast strafes can still be tracked.
+///  • Strafing feeds rotational assist too, so the left stick reacts instantly.
+/// Everything here is ordinary stick tuning — no automatic aim, no jitter, no recoil scripts.
+/// </summary>
+public static class Sticky
+{
+    public const string Name = "Spartan Sticky";
+
+    /// <summary>ADS curve (output at stick 1/8 … 8/8): full-strength micro range, tamed middle, full top.</summary>
+    public static readonly float[] BaseAdsCurve = { 0.12f, 0.23f, 0.33f, 0.44f, 0.56f, 0.70f, 0.85f, 1f };
+
+    public static Profile Preset()
+    {
+        var p = AimAssist.CompetitivePreset();
+        p.Name = Name;
+        p.Notes =
+            "Made for how you play: aim on LB, fire on RB, close-to-mid fights, and a habit of overshooting up close. " +
+            "Keep your right thumb moving a little on the target — that's what keeps rotational aim assist switched on. " +
+            "Strafe while you shoot. Press \"Tune to my matches\" on the Aim page after a few matches and Spartan " +
+            "adjusts this profile to your own numbers.  IN GAME: " +
+            string.Join(" · ", InGame.Select(x => $"{x.Setting} {x.Value}"));
+        p.RightStick.InnerDeadzone = 0.02f;
+        p.RightStick.OuterDeadzone = 0.01f;
+        p.RightStick.Curve = CurveKind.Linear;       // the game's Dynamic curve is the only main curve
+        p.RightStick.AntiShake = 0f;
+        p.RightStick.RcFilterHz = 0f;
+        p.RightStick.RampTime = 0f;
+        p.RightStick.SnapbackGuard = true;
+        p.LeftStick.InnerDeadzone = 0.03f;
+        p.LeftStick.OuterDeadzone = 0.03f;          // full strafe speed a little early
+        p.AimSlowdown = new AimSlowdownSettings
+        {
+            Enabled = true, Button = Btn.LTDigital,  // follows the app's LB/LT layout when installed
+            Scale = 0.92f, Blend = 0.04f, AffectsGyro = false,
+            UseAdsCurve = true, AdsCurve = (float[])BaseAdsCurve.Clone(),
+        };
+        p.Precision = new PrecisionSettings { Scale = 0.7f, Exponent = 1.25f, AffectsGyro = true };
+        return p;
+    }
+
+    /// <summary>In-game settings that go with Spartan Sticky (Warzone / Black Ops menus).</summary>
+    public static readonly (string Setting, string Value)[] InGame =
+    {
+        ("Aim assist type", "Precision (strongest slowdown when your crosshair is on the target)"),
+        ("Target / ADS aim assist", "On / On"),
+        ("Aim response curve", "Dynamic"),
+        ("Sensitivity", "1.50 / 1.50 (up close you overshoot less than at 1.60)"),
+        ("ADS multiplier / ADS Focus", "0.95 / 0.90"),
+        ("Right stick min / max", "0 / 99"),
+        ("Left stick min / max", "0 / 75"),
+        ("Trigger flip", "On (you aim LB, fire RB)"),
+        ("ADS transition", "Instant"),
+        ("Vibration / trigger effect", "Off / Off"),
+    };
+
+    public sealed record Trait(string Title, string Detail);
+    public sealed record Result(Profile Profile, List<Trait> Traits, int Matches);
+
+    /// <summary>
+    /// Reads your recorded matches and tunes Spartan Sticky to them. With no history it returns the base preset.
+    /// Only real matches (3+ minutes) count; the last 15 are used so the profile follows how you play now.
+    /// </summary>
+    public static Result FromHistory(IEnumerable<MatchReport> reports, Profile? baseProfile = null)
+    {
+        var p = baseProfile ?? Preset();
+        var games = reports.Where(r => r.Minutes >= 3 && r.AdsCount > 0).OrderBy(r => r.Started).TakeLast(15).ToList();
+        var traits = new List<Trait>();
+        var a = p.AimSlowdown;
+        var curve = (float[])BaseAdsCurve.Clone();
+        float scale = 0.92f, dz = 0.02f;
+
+        if (games.Count == 0)
+        {
+            traits.Add(new("No matches recorded yet", "Using the base Sticky setup made for an aggressive LB/RB close-range player. Play 3 or more matches with Spartan running, then press \"Tune to my matches\" again."));
+            return new(p, traits, 0);
+        }
+
+        double track = games.Average(g => g.TrackingPercent);
+        double activity = games.Average(g => g.RightStickActivity);
+        double adsSec = games.Average(g => g.AvgAdsSeconds);
+        double aimPct = games.Average(g => g.AimPercent);
+        var small = games.Where(g => g.SmallestMovement > 0).Select(g => (double)g.SmallestMovement).DefaultIfEmpty(0).Average();
+
+        // 1) Thumb resting while aiming = rotational aim assist mostly off.
+        if (track < 50)
+        {
+            traits.Add(new($"Your thumb rests while aiming (tracking {track:0}%)", "Aim assist is strongest while the right stick moves. Small movements now reach the game a little stronger so the assist stays switched on. Keep your thumb nudging toward the target."));
+            curve[0] = 0.14f; curve[1] = 0.25f; dz = 0.015f;
+        }
+        else if (track >= 70)
+            traits.Add(new($"You track a lot (tracking {track:0}%)", "Good: you keep the assist switched on. Nothing to change here."));
+        else
+            traits.Add(new($"Tracking {track:0}% of aiming time", "Decent. Aim for 70%+ by keeping the right thumb moving on targets."));
+
+        // 2) Big right-stick inputs while aiming = overshooting.
+        if (activity > 0.45)
+        {
+            traits.Add(new("You push the stick hard while aiming", "That throws the crosshair past targets up close. The middle of the stick is tamed more while aiming; full push is still 100% for fast strafes."));
+            scale = 0.88f;
+            curve[3] = 0.40f; curve[4] = 0.52f; curve[5] = 0.66f; curve[6] = 0.82f;
+        }
+        else if (activity < 0.2)
+        {
+            traits.Add(new("You make small, careful aim movements", "The ADS curve is kept closer to normal so you don't feel slowed down."));
+            scale = 0.95f;
+            curve[3] = 0.47f; curve[4] = 0.59f; curve[5] = 0.72f; curve[6] = 0.86f;
+        }
+
+        // 3) How you fight.
+        if (adsSec > 0 && adsSec < 0.9)
+        {
+            traits.Add(new($"Quick-scope fighter (ADS {adsSec:0.0} s on average)", "You aim in and out fast, so the ADS curve blends in almost instantly (0.02 s)."));
+            a.Blend = 0.02f;
+        }
+        else if (adsSec > 2.0)
+        {
+            traits.Add(new($"You hold angles (ADS {adsSec:0.0} s on average)", "Finer control for long range: the first part of the ADS curve is a touch slower. For snipers, use Sniper mode from the Home-button menu."));
+            curve[0] = Math.Min(curve[0], 0.10f); curve[1] = Math.Min(curve[1], 0.21f);
+            a.Blend = 0.06f;
+        }
+        if (aimPct < 25)
+            traits.Add(new($"Lots of hip-fire (aiming {aimPct:0}% of the time)", "Hip-fire uses the normal Linear stick, untouched, so close-range hip-fire stays fast."));
+
+        // 4) Deadzone: as small as your stick allows.
+        if (small > 0 && small < dz + 0.005) dz = Math.Max(0.01f, (float)small - 0.003f);
+        traits.Add(new($"Right stick deadzone {dz:0.000}", "As small as your stick allows, so the tiniest tracking input counts. If the crosshair ever drifts on its own, raise it one step on the Sticks page."));
+
+        // 5) Learn from your own best games: the deadzone that gave the best tracking wins.
+        var byDz = games.Where(g => g.RightDeadzone >= 0).GroupBy(g => Math.Round(g.RightDeadzone, 2)).Where(g => g.Count() >= 2)
+                        .Select(g => (Dz: (float)g.Key, Track: g.Average(x => x.TrackingPercent))).OrderByDescending(x => x.Track).ToList();
+        if (byDz.Count >= 2 && byDz[0].Track - byDz[^1].Track >= 5)
+        {
+            dz = Math.Clamp(byDz[0].Dz, 0.01f, 0.06f);
+            traits.Add(new($"Your best games used deadzone {dz:0.00}", $"You tracked {byDz[0].Track:0}% with it vs {byDz[^1].Track:0}% with {byDz[^1].Dz:0.00}, so Spartan uses yours."));
+        }
+
+        p.RightStick.InnerDeadzone = Math.Clamp(dz, 0.01f, 0.06f);
+        a.Enabled = true; a.UseAdsCurve = true;
+        a.Scale = Math.Clamp(scale, 0.75f, 1f);
+        a.AdsCurve = Monotonic(curve);
+        return new(p, traits, games.Count);
+    }
+
+    /// <summary>Keeps a curve rising, inside 0–1, ending at exactly 1.</summary>
+    public static float[] Monotonic(float[] c)
+    {
+        var r = new float[8];
+        float prev = 0;
+        for (int i = 0; i < 8; i++) { r[i] = Math.Clamp(Math.Max(c[i], prev + 0.01f), 0.01f, 1f); prev = r[i]; }
+        r[7] = 1f;
+        return r;
+    }
+}

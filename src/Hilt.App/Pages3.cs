@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using Hilt.Core.Features;
 using Hilt.Core.Model;
 using Hilt.Core.Profiles;
 using Hilt.Platform;
@@ -95,7 +96,7 @@ public sealed partial class Pages
             Ui.Btn("Copy list", () => { Clipboard.SetText(string.Join("\n", AimAssist.InGame.Select(x => $"{x.Setting}: {x.Value}"))); _win.Notify("In-game settings copied"); })),
             "In-game settings");
 
-        return Scroll(Ui.Stack(hero, Wrap(live, checkCard), inGame,
+        return Scroll(Ui.Stack(hero, StickyCard(), Wrap(live, checkCard), inGame,
             Ui.Card(Ui.Stack(
                 Ui.Note("• Wired or R10 2.4 GHz dongle (1000 Hz). Bluetooth is 125 Hz — fine for casual, not for ranked."),
                 Ui.Note("• Trigger switches on the back: RT in short-travel/microswitch mode for fire, LT in Hall mode."),
@@ -114,32 +115,70 @@ public sealed partial class Pages
         g.Freeze(); return g;
     }
 
-    private void ApplyCompetitive()
+    /// <summary>Spartan Sticky: the profile made for this player, plus "Tune to my matches".</summary>
+    private UIElement StickyCard()
+    {
+        var outp = new StackPanel();
+        var inGame = new StackPanel();
+        foreach (var (k, v) in Sticky.InGame) inGame.Children.Add(Ui.Note($"• {k}: {v}"));
+        return Ui.Card(Ui.Stack(
+            Ui.Note("Built for how you play: aim LB, fire RB, close-to-mid fights, and overshooting up close. Tiny deadzone and zero delay keep " +
+                    "rotational aim assist switched on; while aiming, the middle of the stick is tamed so the crosshair stays in the assist " +
+                    "bubble instead of flying past, while full push stays 100% for strafing targets. No automatic aim, nothing that can get you banned."),
+            Ui.Row(
+                Ui.Btn("🎯  Use Spartan Sticky", () => ApplyPreset(Sticky.FromHistory(ReportStore.Load()).Profile,
+                    "Spartan Sticky is live (tuned to your matches) and switches on for Call of Duty. Match the in-game settings below."), primary: true),
+                Ui.Btn("Tune to my matches", () =>
+                {
+                    var r = Sticky.FromHistory(ReportStore.Load());
+                    outp.Children.Clear();
+                    outp.Children.Add(new TextBlock { Text = r.Matches == 0 ? "No matches yet" : $"What {r.Matches} recent matches say about you", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) });
+                    foreach (var t in r.Traits)
+                    {
+                        outp.Children.Add(new TextBlock { Text = "• " + t.Title, Foreground = Ui.Text, TextWrapping = TextWrapping.Wrap });
+                        outp.Children.Add(Ui.Note(t.Detail));
+                    }
+                    var a = r.Profile.AimSlowdown;
+                    outp.Children.Add(Ui.Note($"Result: right deadzone {r.Profile.RightStick.InnerDeadzone:0.000} · aiming speed {a.Scale:0.00} · ADS curve {string.Join(" ", a.AdsCurve.Select(x => x.ToString("0.00")))}"));
+                    outp.Children.Add(Ui.Btn("Apply this to Spartan Sticky", () => ApplyPreset(r.Profile, "Spartan Sticky updated from your matches."), primary: true));
+                })),
+            outp,
+            new TextBlock { Text = "In-game settings for Sticky", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 2) },
+            inGame), "Spartan Sticky — made for you");
+    }
+
+    private void ApplyCompetitive() => ApplyPreset(AimAssist.CompetitivePreset(), "Competitive setup is live and switches on for cod.exe. Now match the in-game settings below.");
+
+    /// <summary>Installs (or refreshes) a preset, keeping the user's buttons and calibration, and makes it the CoD profile.</summary>
+    private void ApplyPreset(Profile freshPreset, string message)
     {
         if (!_win.ConfirmLeaveEdits()) return;
         var store = _rt.Store;
         bool bumpers = _rt.Settings.AimOnBumpers;
-        var p = store.Profiles.FirstOrDefault(x => x.Name == AimAssist.CompetitivePreset().Name);
-        if (p == null) { p = AimAssist.CompetitivePreset(); store.Profiles.Add(p); }
+        var p = store.Profiles.FirstOrDefault(x => x.Name == freshPreset.Name);
+        if (p == null) { p = freshPreset; store.Profiles.Add(p); }
         else
         {
             // Refresh the tuning but keep the user's own button layout and calibration.
-            var fresh = AimAssist.CompetitivePreset();
+            var fresh = freshPreset;
             fresh.Map = p.Map; fresh.Layers = p.Layers; fresh.Macros = p.Macros; fresh.Games = p.Games;
             fresh.Gyro.Bias = p.Gyro.Bias;
             fresh.LeftStick.CenterOffset = p.LeftStick.CenterOffset; fresh.LeftStick.RangeScale = p.LeftStick.RangeScale;
             fresh.RightStick.CenterOffset = p.RightStick.CenterOffset; fresh.RightStick.RangeScale = p.RightStick.RangeScale;
             p = store.Replace(p, fresh);
         }
-        foreach (var other in store.Profiles.Where(x => x != p && x.Games.Any(g => g.Equals("cod.exe", StringComparison.OrdinalIgnoreCase))))
-        { other.Games.RemoveAll(g => g.Equals("cod.exe", StringComparison.OrdinalIgnoreCase)); store.Save(other); }
-        if (!p.Games.Contains("cod.exe")) p.Games.Add("cod.exe");
+        // Warzone / MW (Battle.net: cod.exe) and Black Ops 6 (Steam: cod24-cod.exe) all switch to this profile.
+        string[] codExes = { "cod.exe", "cod24-cod.exe" };
+        bool IsCod(string g) => codExes.Any(c => g.Equals(c, StringComparison.OrdinalIgnoreCase));
+        foreach (var other in store.Profiles.Where(x => x != p && x.Games.Any(IsCod)))
+        { other.Games.RemoveAll(IsCod); store.Save(other); }
+        foreach (var c in codExes) if (!p.Games.Contains(c, StringComparer.OrdinalIgnoreCase)) p.Games.Add(c);
         p.SetAimOnBumpers(bumpers);
         store.Save(p);
         _rt.SelectProfile(p);
         _win.BeginEdit(p);
         _win.Rebuild();
-        _win.Notify("Competitive setup is live and switches on for cod.exe. Now match the in-game settings below.");
+        _win.Notify(message);
     }
 
     public void TickAim(Snapshot s)

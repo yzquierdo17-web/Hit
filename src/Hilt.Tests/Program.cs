@@ -356,7 +356,7 @@ T("DualSense + brand detection", () =>
     True(DeviceInfo.BrandOf(0, "Leadjoy Saber Plus") == Brand.LeadjoySaber, "saber");
     True(DeviceInfo.BrandOf(0x3537, "") == Brand.GameSir, "gamesir");
 });
-T("presets include new profiles", () => True(Presets.All().Count() == 11, $"{Presets.All().Count()}"));
+T("presets include new profiles", () => True(Presets.All().Count() == 12, $"{Presets.All().Count()}"));
 
 T("phone remote: page, PIN, state, actions, lockout", () =>
 {
@@ -826,6 +826,34 @@ T("AI tuner (built-in): understands complaints, changes only real settings withi
     foreach (var fix in OfflineTuner.QuickFixes) True(OfflineTuner.Detect(fix).Count > 0, "quick fix understood: " + fix);
 });
 
+T("Spartan Sticky: aim-assist friendly, LB layout, scores 100", () =>
+{
+    var p = Hilt.Core.Features.Sticky.Preset();
+    True(p.RightStick.InnerDeadzone <= 0.03f && p.RightStick.Curve == CurveKind.Linear && p.RightStick.AntiShake == 0 && p.RightStick.RampTime == 0, "no delay, no stacked curve");
+    True(p.AimSlowdown.Enabled && p.AimSlowdown.UseAdsCurve && p.AimSlowdown.Scale >= 0.6f, "ADS curve on, mild");
+    var c = p.AimSlowdown.AdsCurve;
+    True(c[7] == 1f && c[0] >= 0.11f && c[3] < 0.5f, "full top, full-strength micro range, tamed middle");
+    True(AimAssist.Score(p) == 100, "aim assist score");
+    p.SetAimOnBumpers(true); True(p.AimSlowdown.Button == Btn.LB, "follows LB aiming");
+});
+T("Spartan Sticky: tunes itself from match history", () =>
+{
+    var none = Hilt.Core.Features.Sticky.FromHistory(new List<Hilt.Core.Features.MatchReport>());
+    True(none.Matches == 0 && none.Traits.Count == 1, "no history -> base preset");
+    var t0 = new DateTime(2026, 12, 1);
+    var resting = Enumerable.Range(0, 5).Select(i => new Hilt.Core.Features.MatchReport { Started = t0.AddDays(i), Minutes = 20, AdsCount = 90, TrackingPercent = 38, RightStickActivity = 0.55, AvgAdsSeconds = 0.7, AimPercent = 40, SmallestMovement = 0.012f, RightDeadzone = 0.02f }).ToList();
+    var r = Hilt.Core.Features.Sticky.FromHistory(resting);
+    var a = r.Profile.AimSlowdown;
+    True(r.Matches == 5, "used matches");
+    True(a.Scale < 0.92f && a.AdsCurve[4] < Hilt.Core.Features.Sticky.BaseAdsCurve[4], "hard pusher -> tamer middle");
+    True(a.AdsCurve[0] > Hilt.Core.Features.Sticky.BaseAdsCurve[0], "resting thumb -> stronger micro inputs");
+    True(r.Profile.RightStick.InnerDeadzone < 0.02f && r.Profile.RightStick.InnerDeadzone >= 0.01f, "deadzone follows smallest movement");
+    True(a.Blend <= 0.02f, "quick ADS -> instant blend");
+    for (int i = 1; i < 8; i++) True(a.AdsCurve[i] > a.AdsCurve[i - 1], "curve rises");
+    True(AimAssist.Score(r.Profile) == 100, "still fully aim-assist friendly");
+    var mixed = Enumerable.Range(0, 6).Select(i => new Hilt.Core.Features.MatchReport { Started = t0.AddDays(i), Minutes = 15, AdsCount = 50, TrackingPercent = i < 3 ? 75 : 55, RightStickActivity = 0.3, AvgAdsSeconds = 1.2, AimPercent = 50, RightDeadzone = i < 3 ? 0.03f : 0.05f }).ToList();
+    True(Math.Abs(Hilt.Core.Features.Sticky.FromHistory(mixed).Profile.RightStick.InnerDeadzone - 0.03f) < 0.001f, "picks the deadzone from your best games");
+});
 T("HidHide: reads any CLI format; X-input pad counts hidden when its HID side is", () =>
 {
     var H = typeof(Hilt.Platform.HidHide);

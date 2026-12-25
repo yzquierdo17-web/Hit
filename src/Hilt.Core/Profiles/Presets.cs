@@ -10,7 +10,7 @@ public static class Presets
         VK_VOLUME_MUTE = 0xAD, VK_VOLUME_DOWN = 0xAE, VK_VOLUME_UP = 0xAF, VK_MEDIA_PLAY_PAUSE = 0xB3,
         VK_G = 0x47, VK_F12 = 0x7B;
 
-    public static IEnumerable<Profile> All() => new[] { Default(), AimAssist.CompetitivePreset(), CallOfDuty(), AimAssist.WarzonePreset(), DevicePresets.CodGyroAimAssist(), DeltaForce(), GyroAim(), Racing(), Desktop(), DevicePresets.GameSirG7SE(), DevicePresets.DualSense() };
+    public static IEnumerable<Profile> All() => new[] { Default(), Hilt.Core.Features.Sticky.Preset(), AimAssist.CompetitivePreset(), CallOfDuty(), AimAssist.WarzonePreset(), DevicePresets.CodGyroAimAssist(), DeltaForce(), GyroAim(), Racing(), Desktop(), DevicePresets.GameSirG7SE(), DevicePresets.DualSense() };
 
     public static Profile Default() => new()
     {

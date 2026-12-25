@@ -4,6 +4,11 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.6
+- **Spartan Sticky** — a new profile built for an LB-aim / RB-fire, close-to-mid-range player who overshoots up close: tiny deadzone and zero delay keep rotational aim assist on; while aiming, the middle of the stick is tamed so the crosshair stays in the assist bubble, and full push stays 100% for strafing targets. Aim page → "Use Spartan Sticky".
+- **Tune to my matches** — reads your recorded matches (tracking, stick pressure, ADS time, smallest movement, and which deadzone gave your best games) and retunes Sticky to you, explaining each change.
+- CoD profiles now also switch on automatically for Black Ops 6 on Steam (cod24-cod.exe).
+
 ## New in 2.5.4
 - **Phone app fixes** — Setup → Phone app has "Allow through Windows Firewall" (one prompt; removes old block rules) and lists every address to type. The PC answers the app's search as soon as the phone remote is turned on (no restart). The app (1.1) tests the connection and says exactly what's wrong: firewall, remote off, or wrong PIN.
 
