@@ -49,6 +49,8 @@ public static class Sticky
             UseAdsCurve = true, AdsCurve = (float[])BaseAdsCurve.Clone(),
         };
         p.Precision = new PrecisionSettings { Scale = 0.7f, Exponent = 1.25f, AffectsGyro = true };
+        p.Weapons = StickyWeapons.From(p.AimSlowdown.AdsCurve, p.AimSlowdown.Scale);
+        p.ThumbRest = new ThumbRestSettings { Enabled = true };
         return p;
     }
 
@@ -152,6 +154,7 @@ public static class Sticky
         a.Enabled = true; a.UseAdsCurve = true;
         a.Scale = Math.Clamp(scale, 0.75f, 1f);
         a.AdsCurve = Monotonic(curve);
+        p.Weapons = StickyWeapons.From(a.AdsCurve, a.Scale);
         return new(p, traits, games.Count);
     }
 

@@ -96,7 +96,7 @@ public sealed partial class Pages
             Ui.Btn("Copy list", () => { Clipboard.SetText(string.Join("\n", AimAssist.InGame.Select(x => $"{x.Setting}: {x.Value}"))); _win.Notify("In-game settings copied"); })),
             "In-game settings");
 
-        return Scroll(Ui.Stack(hero, StickyCard(), Wrap(live, checkCard), inGame,
+        return Scroll(Ui.Stack(hero, StickyCard(), StickyExtrasCard(), Wrap(live, checkCard), inGame,
             Ui.Card(Ui.Stack(
                 Ui.Note("• Wired or R10 2.4 GHz dongle (1000 Hz). Bluetooth is 125 Hz — fine for casual, not for ranked."),
                 Ui.Note("• Trigger switches on the back: RT in short-travel/microswitch mode for fire, LT in Hall mode."),
@@ -181,8 +181,67 @@ public sealed partial class Pages
         _win.Notify(message);
     }
 
+    // ---------- Sticky extras: auto-learn, weapon tunes, thumb-rest alert, zero-deadzone test ----------
+    private Hilt.Core.Features.ZeroDeadzoneTest? _zdz; private TextBlock? _zdzStatus; private StackPanel? _zdzResult;
+
+    private UIElement StickyExtrasCard()
+    {
+        _zdzStatus = Ui.Note("Finds the smallest deadzone your right stick can take without drifting, so every tiny movement reaches the game.");
+        _zdzResult = new StackPanel();
+        var weapon = Ui.Note(WeaponText());
+        bool hasWeaponTunes = P.Weapons.Any(w => w.AdsCurve != null);
+        return Ui.Card(Ui.Stack(
+            Ui.Check("Learn after every match", () => _rt.Settings.StickyAutoLearn, v => { _rt.Settings.StickyAutoLearn = v; _win.MarkSettingsChanged(); },
+                "After each real match (3+ min) with Spartan Sticky, Spartan moves it one small step toward what your history says: deadzone ±0.004, aiming speed ±0.02, ADS curve ±0.03 at most. Never a big jump.", app: true),
+            Ui.Row(Ui.Btn("Undo last learning step", () => { if (_rt.CanUndoStickyLearn) { _rt.UndoStickyLearn(); _win.Rebuild(); } else _win.Notify("Nothing to undo yet."); })),
+            new TextBlock { Text = "Weapon tunes", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) },
+            Ui.Note(hasWeaponTunes
+                ? "Three aiming curves: SMG / close (tames overshoot hardest), AR / mid (your base), Sniper / long (finest small movements). Switch in game from the quick menu (Home button → Weapon) or with weapon-swap follow. Hip-fire is never changed."
+                : "This profile has no Sticky weapon tunes. Use Spartan Sticky to get SMG / AR / Sniper versions."),
+            weapon,
+            hasWeaponTunes ? (UIElement)Ui.Row(
+                Ui.Btn("◀ Previous", () => { _rt.Post(() => _rt.Engine.StepWeapon(-1)); System.Threading.Tasks.Task.Delay(120).ContinueWith(_ => weapon.Dispatcher.Invoke(() => weapon.Text = WeaponText())); }),
+                Ui.Btn("Next ▶", () => { _rt.Post(() => _rt.Engine.StepWeapon(1)); System.Threading.Tasks.Task.Delay(120).ContinueWith(_ => weapon.Dispatcher.Invoke(() => weapon.Text = WeaponText())); })) : new StackPanel(),
+            new TextBlock { Text = "Thumb-rest alert", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) },
+            Ui.Check("Nudge me when my thumb stops while aiming", () => P.ThumbRest.Enabled, v => { P.ThumbRest.Enabled = v; Ui.Changed?.Invoke(); },
+                "A tiny rumble (once per aim) when your right thumb has rested for a second while you aim. Rotational aim assist needs your thumb moving — this trains the habit. It only buzzes your controller; it never moves your aim."),
+            Ui.Slider("Rest time before the nudge (s)", () => P.ThumbRest.Seconds, v => { P.ThumbRest.Seconds = (float)v; Ui.Changed?.Invoke(); }, 0.5, 2.5, 0.1, "0.0"),
+            Ui.Slider("Nudge strength", () => P.ThumbRest.Strength, v => { P.ThumbRest.Strength = (float)v; Ui.Changed?.Invoke(); }, 0.1, 0.6, 0.05, "0.00"),
+            new TextBlock { Text = "Zero-deadzone test", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) },
+            _zdzStatus,
+            Ui.Row(Ui.Btn("▶  Start test", () => { _zdz = new Hilt.Core.Features.ZeroDeadzoneTest(); _zdzResult!.Children.Clear(); }, primary: true),
+                   Ui.Btn("Cancel", () => { _zdz = null; _zdzStatus!.Text = "Cancelled."; })),
+            _zdzResult), "Make Sticky even stronger");
+    }
+
+    private string WeaponText()
+    {
+        var w = _rt.Engine.ActiveWeapon;
+        return w == null ? "Weapon: —" : w.AdsCurve != null ? $"Active now: {w.Name} (aiming speed {w.AdsScale ?? P.AimSlowdown.Scale:0.00})" : $"Active now: {w.Name}";
+    }
+
+    private void TickZeroDeadzone(Snapshot s)
+    {
+        if (_zdz == null || _zdzStatus == null || _zdzResult == null) return;
+        _zdz.Feed(s.Raw.RightStick, Environment.TickCount64 / 1000.0);
+        switch (_zdz.Phase)
+        {
+            case Hilt.Core.Features.ZeroDeadzoneTest.Step.Rest:
+                _zdzStatus.Text = $"Step 1 of 2 — put the controller down, don't touch the right stick…  {_zdz.Progress * 100:0}%"; break;
+            case Hilt.Core.Features.ZeroDeadzoneTest.Step.Flicks:
+                _zdzStatus.Text = $"Step 2 of 2 — flick the RIGHT stick hard in any direction and let it snap back. {_zdz.Flicks} of {Hilt.Core.Features.ZeroDeadzoneTest.FlicksNeeded}"; break;
+            default:
+                var r = _zdz.Result(); _zdz = null;
+                _zdzStatus.Text = "✔ Done. " + r.Verdict;
+                _zdzResult.Children.Add(Ui.Note($"Noise at rest {r.RestNoise:0.000} · worst return-to-centre {r.SettleError:0.000} → safe deadzone {r.Deadzone:0.000} (now {P.RightStick.InnerDeadzone:0.000})"));
+                _zdzResult.Children.Add(Ui.Btn($"Use deadzone {r.Deadzone:0.000} on \"{P.Name}\"", () => { P.RightStick.InnerDeadzone = r.Deadzone; Ui.Changed?.Invoke(); _win.Notify("Deadzone set — press Apply if Apply instantly is off"); }, primary: true));
+                break;
+        }
+    }
+
     public void TickAim(Snapshot s)
     {
+        TickZeroDeadzone(s);
         if (_trackLight == null || _aimLight == null || _trackPct == null || _trackSmall == null) return;
         var t = _rt.Tracking;
         _trackLight.On = t.TrackingNow; _trackLight.InvalidateVisual();

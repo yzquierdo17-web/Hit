@@ -60,6 +60,8 @@ public sealed class HiltRuntime : IDisposable
     private double _lastDriftCheck;
     private bool _fgIsGame;
     private readonly Hilt.Core.Features.HapticShots _haptic = new();
+    private readonly Hilt.Core.Features.ThumbRest _thumbRest = new();
+    public int ThumbRestAlerts => _thumbRest.Alerts;
     private volatile bool _endSessionRequested;
     public void EndSessionNow() => _endSessionRequested = true;
 
@@ -158,6 +160,7 @@ public sealed class HiltRuntime : IDisposable
             try { Hilt.Core.Features.ReportStore.Append(r); } catch { }
             Notice?.Invoke($"Match report: {r.Summary}");
             Report?.Invoke(r);
+            if (Settings.StickyAutoLearn && pr.Name == Hilt.Core.Features.Sticky.Name && r.Minutes >= 3) LearnSticky(pr);
         };
         BuildMenu();
         // One control layout for every profile (aim LB / fire RB by default).
@@ -170,6 +173,42 @@ public sealed class HiltRuntime : IDisposable
     }
 
     public Snapshot Snapshot { get { lock (_snapLock) return _snap; } }
+
+    /// <summary>Spartan Sticky learns one small step from your history after a match (undo with UndoStickyLearn).</summary>
+    private void LearnSticky(Profile current)
+    {
+        try
+        {
+            var step = Hilt.Core.Features.StickyLearn.Learn(current, Hilt.Core.Features.ReportStore.Load());
+            if (step.Changes.Count == 0) return;
+            Settings.StickyUndo = ProfileStore.Serialize(current);
+            try { Settings.Save(); } catch { }
+            var stored = Store.Profiles.FirstOrDefault(x => x.Name == current.Name);
+            var next = stored != null ? Store.Replace(stored, step.Next) : step.Next;
+            if (stored == null) Store.Profiles.Add(next);
+            Store.Save(next);
+            Post(() => { if (Engine.Profile.Name == next.Name) { ApplyAimLayout(next); Engine.SetProfile(next); } });
+            ProfileChanged?.Invoke();
+            Notice?.Invoke("Sticky learned from this match: " + string.Join(", ", step.Changes) + "  (Aim page → Undo)");
+        }
+        catch { }
+    }
+
+    public bool CanUndoStickyLearn => Settings.StickyUndo.Length > 0;
+
+    public void UndoStickyLearn()
+    {
+        var old = ProfileStore.Deserialize(Settings.StickyUndo);
+        Settings.StickyUndo = ""; try { Settings.Save(); } catch { }
+        if (old == null) return;
+        var stored = Store.Profiles.FirstOrDefault(x => x.Name == old.Name);
+        var p = stored != null ? Store.Replace(stored, old) : old;
+        if (stored == null) Store.Profiles.Add(p);
+        Store.Save(p);
+        Post(() => { if (Engine.Profile.Name == p.Name) { ApplyAimLayout(p); Engine.SetProfile(p); } });
+        ProfileChanged?.Invoke();
+        Notice?.Invoke("Sticky's last learning step undone.");
+    }
 
     private void BuildMenu()
     {
@@ -452,6 +491,8 @@ public sealed class HiltRuntime : IDisposable
                 var hs = prof.HapticShots;
                 bool firing = prof.AimOnBumpers ? (Engine.LastOutput.Buttons & Btn.RB) != 0 : Engine.LastOutput.RightTrigger >= 0.5f;
                 if (_haptic.Step(hs, firing, now)) Source.Rumble(0, hs.Strength, (uint)Math.Clamp(hs.PulseMs, 10, 120));
+                if (_thumbRest.Step(prof.ThumbRest, prof.IsAiming(raw), raw.RightStick, prof.RightStick.InnerDeadzone, now))
+                    Source.Rumble(prof.ThumbRest.Strength, prof.ThumbRest.Strength * 0.5f, 90);
                 if (Settings.DriftWatch) Drift.Add(raw, now);
                 if (Settings.HealthTracking && _devKey.Length > 0) Health.Feed(raw, now);
             }

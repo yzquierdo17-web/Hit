@@ -44,7 +44,11 @@ public sealed class AppSettings
     public string AiMode { get; set; } = "local";
     public string OllamaUrl { get; set; } = "http://localhost:11434";
     /// <summary>Free local model; this one reads text and screenshots (≈3.2 GB download).</summary>
-    public string OllamaModel { get; set; } = "qwen2.5vl:3b";
+/// <summary>Spartan Sticky learns a small step from every match.</summary>
+    public bool StickyAutoLearn { get; set; } = true;
+    /// <summary>Share code of Sticky before the last auto-learn step (for Undo).</summary>
+    public string StickyUndo { get; set; } = "";
+        public string OllamaModel { get; set; } = "qwen2.5vl:3b";
     /// <summary>Battle.net launch code for Warzone (Call of Duty HQ). Battle.net.exe --exec="launch CODE".</summary>
     public string LaunchCode { get; set; } = "AUKS";
     /// <summary>Full path to Battle.net.exe, if it isn't in the usual place.</summary>

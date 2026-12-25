@@ -73,6 +73,10 @@ public sealed class WeaponPreset
     public string Name { get; set; } = "AR";
     public float Scale { get; set; } = 1f;
     public float Exponent { get; set; } = 1f;
+    /// <summary>Optional: aiming (ADS) curve for this weapon type, replacing the profile's while it's selected.</summary>
+    public float[]? AdsCurve { get; set; }
+    /// <summary>Optional: aiming speed for this weapon type.</summary>
+    public float? AdsScale { get; set; }
     public static List<WeaponPreset> Defaults() => new()
     {
         new() { Name = "AR", Scale = 1.00f, Exponent = 1.00f },
@@ -269,6 +273,8 @@ public sealed class Profile
     public FlickStickSettings FlickStick { get; set; } = new();
     public AimSlowdownSettings AimSlowdown { get; set; } = new();
     public PrecisionSettings Precision { get; set; } = new();
+    /// <summary>Rumble nudge when your thumb rests while aiming (training aid).</summary>
+    public Hilt.Core.Features.ThumbRestSettings ThumbRest { get; set; } = new();
     public List<WeaponPreset> Weapons { get; set; } = WeaponPreset.Defaults();
     public HapticShotSettings HapticShots { get; set; } = new();
     /// <summary>Follow the in-game weapon swap: each tap of the swap button flips between two weapon presets.</summary>

@@ -4,6 +4,13 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.7
+- **Sticky learns after every match** — small, capped steps toward your own numbers (deadzone ±0.004, aiming speed ±0.02, ADS curve ±0.03), with Undo on the Aim page.
+- **Weapon tunes** — SMG / close, AR / mid and Sniper / long versions of the Sticky aiming curve; switch from the quick menu or weapon-swap follow. Hip-fire is never changed.
+- **Thumb-rest alert** — one tiny rumble per aim when your right thumb rests for a second, to train the habit that keeps rotational aim assist on.
+- **Zero-deadzone test** — measures stick noise and return-to-centre after flicks, and gives the smallest deadzone that won't drift.
+- **Strafe drill** (Trainer) — an ADAD-strafing enemy with stops and slides; scores time on target while aiming, overshoots per reversal and re-acquire time, and tells you which tune to use.
+
 ## New in 2.6
 - **Spartan Sticky** — a new profile built for an LB-aim / RB-fire, close-to-mid-range player who overshoots up close: tiny deadzone and zero delay keep rotational aim assist on; while aiming, the middle of the stick is tamed so the crosshair stays in the assist bubble, and full push stays 100% for strafing targets. Aim page → "Use Spartan Sticky".
 - **Tune to my matches** — reads your recorded matches (tracking, stick pressure, ADS time, smallest movement, and which deadzone gave your best games) and retunes Sticky to you, explaining each change.

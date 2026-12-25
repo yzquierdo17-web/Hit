@@ -36,6 +36,7 @@ public sealed partial class Pages
             Ui.Row(
                 Ui.Btn("▶  Tracking drill", () => _trainer.Start(TrainerView.Mode.Tracking), primary: true),
                 Ui.Btn("▶  Flick drill", () => _trainer.Start(TrainerView.Mode.Flick)),
+                Ui.Btn("▶  Strafe drill", () => _trainer.Start(TrainerView.Mode.Strafe)),
                 Ui.Btn("▶  Recoil drill", () => { _trainer.Recoil.Pattern = Hilt.Core.Features.RecoilPattern.All[_recoilPick]; _trainer.Start(TrainerView.Mode.Recoil); }),
                 Ui.Btn("■  Stop", () => _trainer.Stop())),
             Ui.Slider("Crosshair speed (px/s)", () => _trainer.Speed, v => { _trainer.Speed = v; _rt.Settings.TrainerSpeed = v; _win.MarkSettingsChanged(); }, 300, 2500, 10, "0",
@@ -96,7 +97,7 @@ public sealed partial class Pages
     public void TickTrainer(Snapshot s)
     {
         if (_trainer == null) return;
-        _trainer.Step(s.Output.RightStick, P.IsFiring(s.Raw));
+        _trainer.Step(s.Output.RightStick, P.IsFiring(s.Raw), P.IsAiming(s.Raw));
         if (_trainerStatus != null && _trainer.Running) _trainerStatus.Text = _trainer.LiveText;
     }
 
@@ -394,7 +395,9 @@ public sealed partial class Pages
 /// <summary>Simple aim trainer: a moving or jumping target and a crosshair driven by the processed right stick.</summary>
 public sealed class TrainerView : FrameworkElement
 {
-    public enum Mode { Tracking, Flick, Recoil }
+    public enum Mode { Tracking, Flick, Recoil, Strafe }
+    /// <summary>Strafe drill: an ADAD-strafing enemy; only time spent aiming (LB) counts.</summary>
+    public Hilt.Core.Features.StrafeDrill Strafe { get; } = new(Environment.TickCount);
     /// <summary>Collects steadiness / overshoot / speed across drills for the "Your aim" analysis.</summary>
     public Hilt.Core.Features.AimAnalyzer Analyzer { get; } = new();
     public Hilt.Core.Features.RecoilDrill Recoil { get; } = new();
@@ -425,18 +428,31 @@ public sealed class TrainerView : FrameworkElement
         _cross = new Point(w / 2, h / 2); _target = new Point(w * 0.7, h * 0.4);
         _tv = new Vector(160, 90); _targetShown = DateTime.Now; _flickFrom = _cross;
         if (m == Mode.Recoil) _target = new Point(w / 2, h * 0.45);
+        if (m == Mode.Strafe) { Strafe.Duration = Duration; Strafe.Start(w / 2); }
         InvalidateVisual();
     }
 
     public void Stop() { if (Running) Finish(); }
 
-    public void Step(Vec2 stick, bool firing = false)
+    public void Step(Vec2 stick, bool firing = false, bool aiming = false)
     {
         if (!Running) { InvalidateVisual(); return; }
         var now = DateTime.Now; double dt = Math.Clamp((now - _last).TotalSeconds, 0, 0.05); _last = now;
         double w = Math.Max(400, ActualWidth), h = Height;
         double secs = (now - _start).TotalSeconds;
         Analyzer.Stick(stick);
+        if (_mode == Mode.Strafe)
+        {
+            Strafe.Step(dt, stick, aiming, Speed);
+            _target = new Point(w / 2 + Strafe.X, h * 0.5 + Strafe.Y);
+            _cross = new Point(w / 2 + Strafe.CrossX, h * 0.5 + Strafe.CrossY);
+            Analyzer.TrackingError((_cross - _target).Length);
+            LiveText = aiming ? $"On target {Strafe.OnTargetPercent:0}%  ·  overshoots {Strafe.Overshoots}  ·  {Duration - secs:0}s left"
+                              : $"Hold your aim button (LB) and stay on the strafing enemy  ·  {Duration - secs:0}s left";
+            if (!Strafe.Running) Finish();
+            InvalidateVisual();
+            return;
+        }
         if (_mode == Mode.Recoil)
         {
             Recoil.Step(dt, firing, stick, Speed);
@@ -491,9 +507,10 @@ public sealed class TrainerView : FrameworkElement
         {
             Mode.Tracking => $"Tracking: {_onTime / secs * 100:0}% on target, avg miss {(_samples > 0 ? _distSum / _samples : 0):0} px",
             Mode.Recoil => $"Recoil ({Recoil.Pattern.Name}): {Recoil.Score:0}% on target while firing, avg miss {Recoil.AvgMiss:0} px",
+            Mode.Strafe => Strafe.Summary + "  —  " + Strafe.Advice(),
             _ => $"Flicks: {_hits} hits, avg {(_flickTimes.Count > 0 ? _flickTimes.Average() : 0):0.00}s to target",
         };
-        Score = _mode switch { Mode.Tracking => _onTime / secs * 100, Mode.Recoil => Recoil.Score, _ => _hits / secs * 10 };
+        Score = _mode switch { Mode.Tracking => _onTime / secs * 100, Mode.Recoil => Recoil.Score, Mode.Strafe => Strafe.OnTargetPercent, _ => _hits / secs * 10 };
         LiveText = r; Finished?.Invoke(r); Scored?.Invoke(Score); InvalidateVisual();
     }
 
@@ -505,7 +522,7 @@ public sealed class TrainerView : FrameworkElement
         var grid = new Pen(new SolidColorBrush(Color.FromArgb(0x22, 0x9B, 0x5C, 0xFF)), 1);
         for (double x = 40; x < w; x += 40) dc.DrawLine(grid, new Point(x, 0), new Point(x, h));
         for (double y = 40; y < h; y += 40) dc.DrawLine(grid, new Point(0, y), new Point(w, y));
-        if (!Running && _samples == 0 && _hits == 0 && Recoil.Samples == 0)
+        if (!Running && _samples == 0 && _hits == 0 && Recoil.Samples == 0 && Strafe.Elapsed == 0)
         {
             ControllerView.Text(dc, "Press a drill to start", new Point(w / 2, h / 2), 16, Ui.Dim, center: true);
             return;

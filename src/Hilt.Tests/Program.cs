@@ -854,6 +854,74 @@ T("Spartan Sticky: tunes itself from match history", () =>
     var mixed = Enumerable.Range(0, 6).Select(i => new Hilt.Core.Features.MatchReport { Started = t0.AddDays(i), Minutes = 15, AdsCount = 50, TrackingPercent = i < 3 ? 75 : 55, RightStickActivity = 0.3, AvgAdsSeconds = 1.2, AimPercent = 50, RightDeadzone = i < 3 ? 0.03f : 0.05f }).ToList();
     True(Math.Abs(Hilt.Core.Features.Sticky.FromHistory(mixed).Profile.RightStick.InnerDeadzone - 0.03f) < 0.001f, "picks the deadzone from your best games");
 });
+T("Sticky 2: weapon tunes, per-weapon ADS in engine", () =>
+{
+    var p = Hilt.Core.Features.Sticky.Preset();
+    True(p.Weapons.Count == 3 && p.Weapons.All(w => w.AdsCurve != null && w.AdsCurve[7] == 1f), "three tunes");
+    True(p.Weapons[0].AdsCurve![4] < p.Weapons[1].AdsCurve![4], "SMG tames the middle more than AR");
+    True(p.Weapons[2].AdsScale < p.Weapons[1].AdsScale && p.Weapons[2].AdsCurve![0] < p.Weapons[1].AdsCurve![0], "sniper finer");
+    True(p.Weapons.All(w => w.Scale == 1f && w.Exponent == 1f), "hip-fire untouched");
+    p.SetAimOnBumpers(true);
+    var (e, sink) = Make(p);
+    Vec2 Out(int weapon) { e.WeaponIndex = weapon; var s = new PadState { RightStick = new Vec2(0.6f, 0), Buttons = Btn.LB };
+        for (int i = 0; i < 40; i++) e.Update(s, i * 0.01, sink); return e.LastOutput.RightStick; }
+    float smg = Out(0).X, ar = Out(1).X, sn = Out(2).X;
+    True(sn < ar && smg < ar + 0.05f, $"sniper slower than AR while aiming ({smg:0.000} {ar:0.000} {sn:0.000})");
+});
+T("Sticky 2: auto-learn takes small steps only", () =>
+{
+    var p = Hilt.Core.Features.Sticky.Preset();
+    var t0 = new DateTime(2026, 12, 1);
+    var h = Enumerable.Range(0, 6).Select(i => new Hilt.Core.Features.MatchReport { Started = t0.AddDays(i), Minutes = 20, AdsCount = 80, TrackingPercent = 35, RightStickActivity = 0.6, AvgAdsSeconds = 0.7, AimPercent = 40, SmallestMovement = 0.011f, RightDeadzone = 0.02f }).ToList();
+    var st = Hilt.Core.Features.StickyLearn.Learn(p, h);
+    True(st.Changes.Count > 0, "changed something");
+    True(Math.Abs(st.Next.RightStick.InnerDeadzone - p.RightStick.InnerDeadzone) <= 0.0041f, "deadzone step small");
+    True(Math.Abs(st.Next.AimSlowdown.Scale - p.AimSlowdown.Scale) <= 0.021f, "scale step small");
+    for (int i = 0; i < 8; i++) True(Math.Abs(st.Next.AimSlowdown.AdsCurve[i] - p.AimSlowdown.AdsCurve[i]) <= 0.031f, "curve step small");
+    True(AimAssist.Score(st.Next) == 100, "still aim-assist friendly");
+    True(st.Next.Weapons.Count == 3, "weapon tunes follow");
+    var again = Hilt.Core.Features.StickyLearn.Learn(st.Next, h);
+    True(again.Next.AimSlowdown.Scale <= st.Next.AimSlowdown.Scale, "keeps moving the same way");
+});
+T("Sticky 2: thumb-rest alert nudges once per aim", () =>
+{
+    var tr = new Hilt.Core.Features.ThumbRest(); var s = new Hilt.Core.Features.ThumbRestSettings { Enabled = true, Seconds = 1f };
+    int n = 0;
+    for (double t = 0; t < 3; t += 0.01) if (tr.Step(s, true, new Vec2(0, 0), 0.02f, t)) n++;
+    True(n == 1, $"one nudge while holding an angle ({n})");
+    tr.Step(s, false, default, 0.02f, 3.1);
+    for (double t = 3.2; t < 3.9; t += 0.01) if (tr.Step(s, true, new Vec2(0.3f, 0), 0.02f, t)) n++;
+    True(n == 1, "no nudge while tracking");
+    for (double t = 4; t < 5.2; t += 0.01) if (tr.Step(s, true, default, 0.02f, t)) n++;
+    True(n == 2, "next rest in the same aim... only if not yet alerted this aim");
+});
+T("Sticky 2: zero-deadzone test", () =>
+{
+    var z = new Hilt.Core.Features.ZeroDeadzoneTest(); var rng = new Random(3); double t = 0;
+    for (; t < 4.5; t += 0.005) z.Feed(new Vec2(0.004f + (float)(rng.NextDouble() - 0.5) * 0.006f, (float)(rng.NextDouble() - 0.5) * 0.006f), t);
+    True(z.Phase == Hilt.Core.Features.ZeroDeadzoneTest.Step.Flicks, "rest done");
+    for (int f = 0; f < 8; f++)
+    {
+        for (double u = 0; u < 0.1; u += 0.005, t += 0.005) z.Feed(new Vec2(0.95f, 0), t);
+        for (double u = 0; u < 0.6; u += 0.005, t += 0.005) z.Feed(new Vec2(0.004f + 0.012f, 0.0f), t);   // settles 0.012 off centre
+    }
+    var r = z.Result();
+    True(z.Phase == Hilt.Core.Features.ZeroDeadzoneTest.Step.Done, "flicks done");
+    True(r.SettleError > 0.010f && r.SettleError < 0.014f, $"settle {r.SettleError}");
+    True(r.Deadzone >= 0.014f && r.Deadzone <= 0.02f, $"deadzone {r.Deadzone}");
+});
+T("Sticky 2: strafe drill scores and counts reversals", () =>
+{
+    var d = new Hilt.Core.Features.StrafeDrill(5) { Duration = 10 }; d.Start(400);
+    // perfect follower: steer the crosshair toward the target
+    while (d.Running) { var ex = d.X - d.CrossX; var ey = d.Y - d.CrossY; d.Step(0.005, new Vec2((float)Math.Clamp(ex / 30, -1, 1), (float)Math.Clamp(-ey / 30, -1, 1)), true, 900); }
+    True(d.Reversals >= 8, $"reversals {d.Reversals}");
+    True(d.OnTargetPercent > 70, $"good follower scores high ({d.OnTargetPercent:0})");
+    var idle = new Hilt.Core.Features.StrafeDrill(5) { Duration = 10 }; idle.Start(400);
+    while (idle.Running) idle.Step(0.005, default, true, 900);
+    True(idle.OnTargetPercent < d.OnTargetPercent, "idle scores lower");
+    True(d.Advice().Length > 0, "advice");
+});
 T("HidHide: reads any CLI format; X-input pad counts hidden when its HID side is", () =>
 {
     var H = typeof(Hilt.Platform.HidHide);
