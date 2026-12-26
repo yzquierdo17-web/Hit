@@ -21,6 +21,8 @@ public sealed class MiniWidget : Window
     private readonly Ellipse _dot = new() { Width = 8, Height = 8, Margin = new Thickness(2, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _main = new() { FontWeight = FontWeights.SemiBold, FontSize = 12.5, Foreground = Ui.Text, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 180, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _battery = Stat(), _hz = Stat();
+    /// <summary>Active weapon tune (SMG / AR / Sniper) — follows double-tap Home, Y swaps and the quick menu.</summary>
+    private readonly TextBlock _weapon = new() { FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Ui.Accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
     private readonly Button _pad;
 
     private static TextBlock Stat() => new() { FontSize = 12, Foreground = Ui.Dim, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
@@ -37,7 +39,7 @@ public sealed class MiniWidget : Window
         close.Click += (_, _) => { _rt.Settings.MiniWidget = false; SaveSettings(); Hide(); };
 
         var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(_dot); row.Children.Add(_main); row.Children.Add(_battery); row.Children.Add(_hz); row.Children.Add(_pad); row.Children.Add(close);
+        row.Children.Add(_dot); row.Children.Add(_main); row.Children.Add(_weapon); row.Children.Add(_battery); row.Children.Add(_hz); row.Children.Add(_pad); row.Children.Add(close);
         Content = new Border
         {
             Background = new SolidColorBrush(Color.FromArgb(0xF0, 0x16, 0x17, 0x1F)), BorderBrush = Ui.Line, BorderThickness = new Thickness(1),
@@ -79,8 +81,22 @@ public sealed class MiniWidget : Window
         _hz.Text = s.Connected ? $"{s.LoopHz:0} Hz" : "";
         _hz.Foreground = s.LoopHz >= 900 ? Ui.Dim : Ui.Warn;
         _hz.Visibility = s.Connected ? Visibility.Visible : Visibility.Collapsed;
+        UpdateWeapon();
         _pad.Content = _rt.Settings.OutputEnabled ? "Pad on" : "Pad off";
         _pad.Foreground = _rt.Settings.OutputEnabled ? Ui.Good : Ui.Warn;
+    }
+
+    private string _lastWeapon = "\0";
+    /// <summary>Cheap, called ~10× a second so a tune change shows right away.</summary>
+    public void UpdateWeapon()
+    {
+        var e = _rt.Engine;
+        var w = e.Profile.Weapons.Count > 0 ? e.ActiveWeapon : null;
+        string text = w == null ? "" : "\U0001F52B " + w.Name + (e.PrecisionOn ? " · sniper mode" : "");
+        if (text == _lastWeapon) return;
+        _lastWeapon = text;
+        _weapon.Text = text;
+        _weapon.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // Clicking the widget must not pull focus from the game.

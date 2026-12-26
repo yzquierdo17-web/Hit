@@ -4,6 +4,9 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.8.1
+- The mini box now shows your active weapon tune (🔫 SMG / close, AR / mid, Sniper / long) and updates the moment you switch.
+
 ## New in 2.8
 - **Double-tap Home = next weapon tune** — no menu, no pause in input. Tap = Home, hold = quick menu, as before.
 - **Confirm buzzes** — 1 buzz = SMG / close, 2 = AR / mid, 3 = Sniper / long.

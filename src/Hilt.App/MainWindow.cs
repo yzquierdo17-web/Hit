@@ -238,7 +238,11 @@ public sealed class MainWindow : Window
     private void TickFast(bool force)
     {
         var s = _rt.Snapshot;
-        if (++_hudTick % 6 == 0 && (_hud != null || _rt.Settings.StickyHud)) { try { (_hud ??= new StickyHud()).Update(_rt, s); } catch { } }
+        if (++_hudTick % 6 == 0)
+        {
+            if (_hud != null || _rt.Settings.StickyHud) { try { (_hud ??= new StickyHud()).Update(_rt, s); } catch { } }
+            try { if (_mini.IsVisible) _mini.UpdateWeapon(); } catch { }
+        }
         // In-game quick menu (hold Home) lives in the overlay, even when this window is hidden.
         if (s.Menu != null) { _overlay.Show(s.Menu); _menuShown = true; }
         else if (_menuShown) { _menuShown = false; _overlay.Flash("Closed", 0.6); }
