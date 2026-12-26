@@ -220,7 +220,7 @@ public sealed partial class Pages
             new TextBlock { Text = "In-game HUD", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) },
             Ui.Check("Show the Sticky HUD over the game", () => _rt.Settings.StickyHud, v => { _rt.Settings.StickyHud = v; _win.MarkSettingsChanged(); },
                 "A small corner box: active weapon tune, and a live bar of how much your thumb is moving while you aim (green = aim assist engaged). Needs the game in Borderless / Windowed mode, not exclusive Fullscreen.", app: true),
-            Ui.Labeled("HUD corner", Ui.Combo(new List<string> { "Top left", "Top right", "Bottom left", "Bottom right" }, _rt.Settings.StickyHudCorner, i => { _rt.Settings.StickyHudCorner = i; _win.MarkSettingsChanged(); })),
+            Ui.Labeled("HUD corner", Ui.Combo(new System.Collections.Generic.List<string> { "Top left", "Top right", "Bottom left", "Bottom right" }, _rt.Settings.StickyHudCorner, i => { _rt.Settings.StickyHudCorner = i; _win.MarkSettingsChanged(); })),
             new TextBlock { Text = "Thumb-rest alert", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) },
             Ui.Check("Nudge me when my thumb stops while aiming", () => P.ThumbRest.Enabled, v => { P.ThumbRest.Enabled = v; Ui.Changed?.Invoke(); },
                 "A tiny rumble (once per aim) when your right thumb has rested for a second while you aim. Rotational aim assist needs your thumb moving — this trains the habit. It only buzzes your controller; it never moves your aim."),
