@@ -18,6 +18,7 @@ public sealed class MainWindow : Window
     private readonly ListBox _nav;
     private readonly ContentControl _content = new();
     private readonly DispatcherTimer _fast, _slow;
+    private StickyHud? _hud; private int _hudTick;   // created lazily: the first window made must be the main window
     private Overlay _overlay = null!;   // created in the constructor, after this window, so this stays the app's main window
     private Forms.NotifyIcon? _tray;
     private bool _exiting;
@@ -237,6 +238,7 @@ public sealed class MainWindow : Window
     private void TickFast(bool force)
     {
         var s = _rt.Snapshot;
+        if (++_hudTick % 6 == 0 && (_hud != null || _rt.Settings.StickyHud)) { try { (_hud ??= new StickyHud()).Update(_rt, s); } catch { } }
         // In-game quick menu (hold Home) lives in the overlay, even when this window is hidden.
         if (s.Menu != null) { _overlay.Show(s.Menu); _menuShown = true; }
         else if (_menuShown) { _menuShown = false; _overlay.Flash("Closed", 0.6); }

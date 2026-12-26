@@ -165,6 +165,7 @@ public sealed partial class Pages
             fresh.Gyro.Bias = p.Gyro.Bias;
             fresh.LeftStick.CenterOffset = p.LeftStick.CenterOffset; fresh.LeftStick.RangeScale = p.LeftStick.RangeScale;
             fresh.RightStick.CenterOffset = p.RightStick.CenterOffset; fresh.RightStick.RangeScale = p.RightStick.RangeScale;
+            if (fresh.Name == Sticky.Name) Sticky.AddTuneSwitch(fresh);   // double-tap Home = next tune
             p = store.Replace(p, fresh);
         }
         // Warzone / MW (Battle.net: cod.exe) and Black Ops 6 (Steam: cod24-cod.exe) all switch to this profile.
@@ -202,6 +203,24 @@ public sealed partial class Pages
             hasWeaponTunes ? (UIElement)Ui.Row(
                 Ui.Btn("◀ Previous", () => { _rt.Post(() => _rt.Engine.StepWeapon(-1)); System.Threading.Tasks.Task.Delay(120).ContinueWith(_ => weapon.Dispatcher.Invoke(() => weapon.Text = WeaponText())); }),
                 Ui.Btn("Next ▶", () => { _rt.Post(() => _rt.Engine.StepWeapon(1)); System.Threading.Tasks.Task.Delay(120).ContinueWith(_ => weapon.Dispatcher.Invoke(() => weapon.Text = WeaponText())); })) : new StackPanel(),
+            Ui.Check("Double-tap Home = next weapon tune", () => P.Map.TryGetValue(Btn.Guide, out var g) && g.DoubleTap?.Kind == ActionKind.WeaponNext,
+                v => { if (v) Sticky.AddTuneSwitch(P); else if (P.Map.TryGetValue(Btn.Guide, out var g)) g.DoubleTap = null; Ui.Changed?.Invoke(); },
+                "Fastest way to switch in a match: double-tap the Home button. Single tap is still Home, hold is still the quick menu. Input to the game never pauses."),
+            Ui.Check("Buzz to confirm the tune (1 = SMG, 2 = AR, 3 = Sniper)", () => _rt.Settings.TuneBuzz, v => { _rt.Settings.TuneBuzz = v; _win.MarkSettingsChanged(); },
+                "Short buzzes tell you which tune is active without looking at the screen.", app: true),
+            Ui.Check("Switch the tune when I swap weapons (tap Y)", () => P.WeaponSwap.Enabled, v => { P.WeaponSwap.Enabled = v; P.WeaponSwap.Button = Btn.Y; Ui.Changed?.Invoke(); },
+                "Tap Y to swap guns in game and Spartan swaps the tune with it. Holding Y doesn't count (that's a different action in CoD). If it ever gets out of step, double-tap Home once."),
+            hasWeaponTunes ? (UIElement)Ui.Row(
+                Ui.Labeled("Primary gun", Ui.Combo(P.Weapons.Select(w => w.Name).ToList(), Math.Clamp(P.WeaponSwap.Primary, 0, P.Weapons.Count - 1), i => { P.WeaponSwap.Primary = i; Ui.Changed?.Invoke(); })),
+                Ui.Labeled("Secondary gun", Ui.Combo(P.Weapons.Select(w => w.Name).ToList(), Math.Clamp(P.WeaponSwap.Secondary, 0, P.Weapons.Count - 1), i => { P.WeaponSwap.Secondary = i; Ui.Changed?.Invoke(); }))) : new StackPanel(),
+            new TextBlock { Text = "Movement tune", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) },
+            Ui.Check("Snappier strafes and slide cancels (left stick)", () => Sticky.HasMovementTune(P.LeftStick),
+                v => { if (v) Sticky.MovementTune(P.LeftStick); else { P.LeftStick.Curve = CurveKind.Linear; P.LeftStick.Gate = Gate.Circle; P.LeftStick.OuterDeadzone = 0.03f; } Ui.Changed?.Invoke(); },
+                "Movement starts faster from small pushes, full speed arrives a little before the edge, diagonals are full speed, and stick bounce on release can't flick you the other way. Set the in-game left stick min to 0."),
+            new TextBlock { Text = "In-game HUD", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) },
+            Ui.Check("Show the Sticky HUD over the game", () => _rt.Settings.StickyHud, v => { _rt.Settings.StickyHud = v; _win.MarkSettingsChanged(); },
+                "A small corner box: active weapon tune, and a live bar of how much your thumb is moving while you aim (green = aim assist engaged). Needs the game in Borderless / Windowed mode, not exclusive Fullscreen.", app: true),
+            Ui.Labeled("HUD corner", Ui.Combo(new List<string> { "Top left", "Top right", "Bottom left", "Bottom right" }, _rt.Settings.StickyHudCorner, i => { _rt.Settings.StickyHudCorner = i; _win.MarkSettingsChanged(); })),
             new TextBlock { Text = "Thumb-rest alert", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) },
             Ui.Check("Nudge me when my thumb stops while aiming", () => P.ThumbRest.Enabled, v => { P.ThumbRest.Enabled = v; Ui.Changed?.Invoke(); },
                 "A tiny rumble (once per aim) when your right thumb has rested for a second while you aim. Rotational aim assist needs your thumb moving — this trains the habit. It only buzzes your controller; it never moves your aim."),

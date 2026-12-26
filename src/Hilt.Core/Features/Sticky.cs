@@ -51,7 +51,43 @@ public static class Sticky
         p.Precision = new PrecisionSettings { Scale = 0.7f, Exponent = 1.25f, AffectsGyro = true };
         p.Weapons = StickyWeapons.From(p.AimSlowdown.AdsCurve, p.AimSlowdown.Scale);
         p.ThumbRest = new ThumbRestSettings { Enabled = true };
+        MovementTune(p.LeftStick);
+        AddTuneSwitch(p);
+        // Tap Y (swap weapon in game) and the tune swaps with it: primary = AR / mid, secondary = SMG / close.
+        p.WeaponSwap = new WeaponSwapSettings { Enabled = true, Button = Btn.Y, Primary = 1, Secondary = 0, MaxTapSeconds = 0.35f };
         return p;
+    }
+
+    /// <summary>
+    /// Snappier strafing and slide cancels: movement starts faster from small pushes (fast-rise curve), full speed
+    /// arrives a little before the edge, diagonals are full speed (square gate), and stick bounce on release can't
+    /// flick you the other way. Game left stick min should be 0.
+    /// </summary>
+    public static readonly float[] MovementCurve = { 0.22f, 0.40f, 0.55f, 0.68f, 0.79f, 0.88f, 0.95f, 1f };
+
+    public static void MovementTune(StickSettings l)
+    {
+        l.InnerDeadzone = 0.03f;
+        l.OuterDeadzone = 0.08f;
+        l.AntiDeadzone = 0f;
+        l.Shape = DeadzoneShape.ScaledRadial;
+        l.Curve = CurveKind.Custom;
+        l.CustomCurve = (float[])MovementCurve.Clone();
+        l.Gate = Gate.Square;
+        l.SnapbackGuard = true;
+        l.AntiShake = 0f; l.RcFilterHz = 0f; l.RampTime = 0f;
+    }
+
+    public static bool HasMovementTune(StickSettings l) => l.Curve == CurveKind.Custom && l.Gate == Gate.Square && l.CustomCurve is { Length: 8 } c && c[0] >= 0.2f;
+
+    /// <summary>Double-tap Home = next weapon tune (keeps tap = Home, hold = quick menu).</summary>
+    public static void AddTuneSwitch(Profile p)
+    {
+        p.Map.TryGetValue(Btn.Guide, out var m);
+        m ??= new ButtonMap { Tap = ActionBinding.Pad(Btn.Guide), Hold = new ActionBinding { Kind = ActionKind.Overlay }, HoldTime = 0.6f };
+        m.DoubleTap = new ActionBinding { Kind = ActionKind.WeaponNext };
+        m.DoubleTapWindow = 0.3f;
+        p.Map[Btn.Guide] = m;
     }
 
     /// <summary>In-game settings that go with Spartan Sticky (Warzone / Black Ops menus).</summary>

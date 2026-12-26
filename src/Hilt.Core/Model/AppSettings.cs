@@ -45,6 +45,12 @@ public sealed class AppSettings
     public string OllamaUrl { get; set; } = "http://localhost:11434";
     /// <summary>Free local model; this one reads text and screenshots (≈3.2 GB download).</summary>
 /// <summary>Spartan Sticky learns a small step from every match.</summary>
+    /// <summary>Small in-game HUD: active weapon tune + live "thumb moving" meter.</summary>
+    public bool StickyHud { get; set; }
+    /// <summary>0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.</summary>
+    public int StickyHudCorner { get; set; } = 2;
+    /// <summary>Short buzzes (1/2/3) when the weapon tune changes.</summary>
+    public bool TuneBuzz { get; set; } = true;
     public bool StickyAutoLearn { get; set; } = true;
     /// <summary>Share code of Sticky before the last auto-learn step (for Undo).</summary>
     public string StickyUndo { get; set; } = "";

@@ -922,6 +922,29 @@ T("Sticky 2: strafe drill scores and counts reversals", () =>
     True(idle.OnTargetPercent < d.OnTargetPercent, "idle scores lower");
     True(d.Advice().Length > 0, "advice");
 });
+T("Sticky 3: double-tap Home cycles tunes, Y swap follows, movement tune", () =>
+{
+    var p = Hilt.Core.Features.Sticky.Preset(); p.SetAimOnBumpers(true);
+    var g = p.Map[Btn.Guide];
+    True(g.DoubleTap?.Kind == ActionKind.WeaponNext && g.Hold?.Kind == ActionKind.Overlay && g.Tap.Kind == ActionKind.Button, "tap Home / hold menu / double-tap tune");
+    var (e, sink) = Make(p);
+    int start = e.WeaponIndex; double t = 0;
+    void Frame(Btn b) { e.Update(new PadState { Buttons = b }, t, sink); t += 0.01; }
+    for (int i = 0; i < 5; i++) Frame(Btn.Guide); for (int i = 0; i < 8; i++) Frame(Btn.None);
+    for (int i = 0; i < 5; i++) Frame(Btn.Guide); for (int i = 0; i < 40; i++) Frame(Btn.None);
+    True(e.WeaponIndex == (start + 1) % 3, $"double-tap Home -> next tune ({start} -> {e.WeaponIndex})");
+    True(p.WeaponSwap.Enabled && p.WeaponSwap.Button == Btn.Y, "swap follow on");
+    e.WeaponIndex = p.WeaponSwap.Primary;
+    for (int i = 0; i < 10; i++) Frame(Btn.Y); for (int i = 0; i < 5; i++) Frame(Btn.None);
+    True(e.WeaponIndex == p.WeaponSwap.Secondary, "tap Y -> secondary tune");
+    for (int i = 0; i < 60; i++) Frame(Btn.Y); for (int i = 0; i < 5; i++) Frame(Btn.None);
+    True(e.WeaponIndex == p.WeaponSwap.Secondary, "hold Y doesn't swap");
+    True(Hilt.Core.Features.Sticky.HasMovementTune(p.LeftStick), "movement tune on");
+    var small = new PadState { LeftStick = new Vec2(0.2f, 0) };
+    for (int i = 0; i < 5; i++) { e.Update(small, t, sink); t += 0.01; }
+    True(e.LastOutput.LeftStick.X > 0.2f, $"small push moves faster ({e.LastOutput.LeftStick.X:0.00})");
+    True(AimAssist.Score(p) == 100, "still scores 100");
+});
 T("HidHide: reads any CLI format; X-input pad counts hidden when its HID side is", () =>
 {
     var H = typeof(Hilt.Platform.HidHide);

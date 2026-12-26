@@ -61,6 +61,7 @@ public sealed class HiltRuntime : IDisposable
     private bool _fgIsGame;
     private readonly Hilt.Core.Features.HapticShots _haptic = new();
     private readonly Hilt.Core.Features.ThumbRest _thumbRest = new();
+    private int _buzzLeft; private double _nextBuzz;
     public int ThumbRestAlerts => _thumbRest.Alerts;
     private volatile bool _endSessionRequested;
     public void EndSessionNow() => _endSessionRequested = true;
@@ -491,6 +492,7 @@ public sealed class HiltRuntime : IDisposable
                 var hs = prof.HapticShots;
                 bool firing = prof.AimOnBumpers ? (Engine.LastOutput.Buttons & Btn.RB) != 0 : Engine.LastOutput.RightTrigger >= 0.5f;
                 if (_haptic.Step(hs, firing, now)) Source.Rumble(0, hs.Strength, (uint)Math.Clamp(hs.PulseMs, 10, 120));
+                if (_buzzLeft > 0 && now >= _nextBuzz) { Source.Rumble(0.45f, 0.25f, 70); _buzzLeft--; _nextBuzz = now + 0.17; }
                 if (_thumbRest.Step(prof.ThumbRest, prof.IsAiming(raw), raw.RightStick, prof.RightStick.InnerDeadzone, now))
                     Source.Rumble(prof.ThumbRest.Strength, prof.ThumbRest.Strength * 0.5f, 90);
                 if (Settings.DriftWatch) Drift.Add(raw, now);
@@ -607,7 +609,10 @@ public sealed class HiltRuntime : IDisposable
                 break;
             }
             case Core.Engine.EngineEvent.GyroToggled: Notice?.Invoke("Gyro toggled"); Source.Rumble(0.1f, 0.3f, 60); break;
-            case Core.Engine.EngineEvent.WeaponChanged: Notice?.Invoke($"Weapon: {Engine.ActiveWeapon?.Name}"); break;
+            case Core.Engine.EngineEvent.WeaponChanged:
+                Notice?.Invoke($"Weapon: {Engine.ActiveWeapon?.Name}");
+                if (Settings.TuneBuzz) { _buzzLeft = Math.Clamp(Engine.WeaponIndex + 1, 1, 4); _nextBuzz = 0; }
+                break;
             case Core.Engine.EngineEvent.PrecisionToggled: Notice?.Invoke(Engine.PrecisionOn ? "Sniper mode ON" : "Sniper mode OFF"); Source.Rumble(0.15f, 0.25f, 60); break;
             case Core.Engine.EngineEvent.TurboToggled: Notice?.Invoke(Engine.TurboEnabled ? "Turbo ON" : "Turbo OFF"); break;
             case Core.Engine.EngineEvent.LayerChanged: Notice?.Invoke(Engine.ActiveLayer == 0 ? "Base layer" : $"Layer {Engine.ActiveLayer}"); break;

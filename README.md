@@ -4,6 +4,13 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.8
+- **Double-tap Home = next weapon tune** — no menu, no pause in input. Tap = Home, hold = quick menu, as before.
+- **Confirm buzzes** — 1 buzz = SMG / close, 2 = AR / mid, 3 = Sniper / long.
+- **Tune follows your weapon swap** — tap Y in game and the tune swaps too (pick which tune is your primary and secondary).
+- **Movement tune** — snappier strafes and slide cancels: faster start from small pushes, full speed a little before the edge, full-speed diagonals, no stick-bounce reversals.
+- **In-game Sticky HUD** — small corner box over the game with the active tune and a live "thumb moving" bar (green = aim assist engaged). Borderless/windowed mode.
+
 ## New in 2.7
 - **Sticky learns after every match** — small, capped steps toward your own numbers (deadzone ±0.004, aiming speed ±0.02, ADS curve ±0.03), with Undo on the Aim page.
 - **Weapon tunes** — SMG / close, AR / mid and Sniper / long versions of the Sticky aiming curve; switch from the quick menu or weapon-swap follow. Hip-fire is never changed.
