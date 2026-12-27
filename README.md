@@ -4,6 +4,10 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.9.1
+- **Steady fire on every weapon tune** — SMG 0.95, AR 0.92, Long range 0.85, Sniper off; one slider per tune (Aim page → Recoil control). It only makes your own up/down input finer while aiming + firing; it never pulls down for you.
+- **Recoil coach** (Trainer) — after a recoil drill it reads whether the kick is winning, you over-pull, or your pull is shaky, and sets steady fire for your active tune with one click. The drill now uses your real tune when you hold LB.
+
 ## New in 2.9
 - **Long range weapon tune** — for ARs and LMGs at 40 m+: between AR / mid and Sniper, finer small movements. Order is now SMG → AR → Long range → Sniper (1–4 buzzes).
 - **Steady fire** (Long range tune) — while you aim and fire, your up/down stick is 15% finer so your own pull-down against recoil is smoother. Adjustable; it only scales your input and never pulls down for you.

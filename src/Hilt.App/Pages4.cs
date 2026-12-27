@@ -42,7 +42,8 @@ public sealed partial class Pages
             Ui.Slider("Crosshair speed (px/s)", () => _trainer.Speed, v => { _trainer.Speed = v; _rt.Settings.TrainerSpeed = v; _win.MarkSettingsChanged(); }, 300, 2500, 10, "0",
                 "How fast the crosshair moves at full stick. Match it roughly to how fast your in-game camera turns.", app: true),
             Ui.Labeled("Recoil pattern", Ui.Combo(Hilt.Core.Features.RecoilPattern.All.Select(x => x.Name).ToList(), _recoilPick, i => _recoilPick = i)),
-            Ui.Note("Recoil drill: practise the pull-down yourself. Hold fire (RB) and keep the crosshair on the target with your right stick. Spartan never moves your aim in game — this builds the muscle memory."),
+            Ui.Note("Recoil drill: practise the pull-down yourself. Hold aim (LB) and fire (RB) and keep the crosshair on the target with your right stick — holding LB uses your real weapon tune and steady fire, exactly like in game. Spartan never moves your aim — this builds the muscle memory."),
+            RecoilCoachCard(),
             _trainerStatus,
             _trainer,
             AnalysisCard(),
@@ -93,6 +94,29 @@ public sealed partial class Pages
         Child = Ui.Stack(new TextBlock { Text = label, Foreground = Ui.Faint, FontSize = 11 }, new TextBlock { Text = value, Foreground = Ui.Text, FontSize = 20, FontWeight = FontWeights.SemiBold },
                          new TextBlock { Text = sub, Foreground = Ui.Faint, FontSize = 10.5 }),
     };
+
+    private UIElement RecoilCoachCard()
+    {
+        var outp = new StackPanel();
+        return Ui.Stack(
+            Ui.Row(Ui.Btn("🎯  Recoil coach: check my last drill", () =>
+            {
+                outp.Children.Clear();
+                var e = _rt.Engine; var w = e.Profile.Weapons.Count > 0 ? e.ActiveWeapon : null;
+                var tune = w == null ? null : P.Weapons.FirstOrDefault(x => x.Name == w.Name);
+                var adv = Hilt.Core.Features.RecoilCoach.Suggest(_trainer.Recoil, tune?.FireVerticalScale ?? 1f);
+                outp.Children.Add(new TextBlock { Text = adv.Verdict, Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 2) });
+                outp.Children.Add(Ui.Note(adv.Detail));
+                if (tune == null) { outp.Children.Add(Ui.Note("Use Spartan Sticky (Aim page) to get weapon tunes with steady fire.")); return; }
+                if (Math.Abs(adv.SteadyFire - (tune.FireVerticalScale ?? 1f)) >= 0.005f)
+                    outp.Children.Add(Ui.Btn($"Set steady fire {adv.SteadyFire:0.00} on \"{tune.Name}\"", () =>
+                    {
+                        tune.FireVerticalScale = adv.SteadyFire; Ui.Changed?.Invoke();
+                        _win.Notify($"Steady fire {adv.SteadyFire:0.00} on {tune.Name}. Run the drill again to check.");
+                    }, primary: true));
+            })),
+            outp);
+    }
 
     public void TickTrainer(Snapshot s)
     {

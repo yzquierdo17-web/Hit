@@ -41,7 +41,13 @@ public sealed class RecoilDrill
     public double SprayTime { get; private set; }
     private readonly Random _rng = new(5);
 
-    public void Reset() { X = Y = 0; FiringTime = OnTargetTime = DistSum = 0; Samples = 0; SprayTime = 0; }
+    /// <summary>Signed vertical miss while firing (+ = above target = recoil winning, − = below = pulling too hard).</summary>
+    public double YSum { get; private set; }
+    public double YSqSum { get; private set; }
+    public void Reset() { X = Y = 0; FiringTime = OnTargetTime = DistSum = 0; Samples = 0; SprayTime = 0; YSum = YSqSum = 0; }
+    public double AvgY => Samples > 0 ? YSum / Samples : 0;
+    /// <summary>How much your vertical aim wobbles around its own average while spraying.</summary>
+    public double YShake => Samples > 1 ? Math.Sqrt(Math.Max(0, YSqSum / Samples - AvgY * AvgY)) : 0;
 
     public void Step(double dt, bool firing, Vec2 stick, double speed)
     {
@@ -52,7 +58,7 @@ public sealed class RecoilDrill
             X += vx * dt; Y += vy * dt;
             SprayTime += dt; FiringTime += dt;
             double d = Math.Sqrt(X * X + Y * Y);
-            DistSum += d; Samples++;
+            DistSum += d; Samples++; YSum += Y; YSqSum += Y * Y;
             if (d <= Radius) OnTargetTime += dt;
         }
         else
@@ -253,5 +259,47 @@ public static class SessionCoach
         }
         else if (d < -8) o.Add("Settings matched your best matches, so this one was probably the lobby or a warm-up, not your setup.");
         return o;
+    }
+}
+
+/// <summary>
+/// Recoil coach: reads a recoil drill and tunes "steady fire" (how fine your up/down stick is while firing) for the
+/// active weapon tune. It never pulls down for you — it only changes how precisely YOUR pull-down reaches the game.
+/// </summary>
+public static class RecoilCoach
+{
+    public sealed record Advice(float SteadyFire, string Verdict, string Detail);
+
+    public static Advice Suggest(RecoilDrill d, float current)
+    {
+        current = current <= 0 ? 1f : current;
+        if (d.FiringTime < 2) return new(current, "Not enough spraying yet", "Hold LB (aim) and RB (fire) for full sprays — at least 2 seconds in total — then check again.");
+        double r = d.Radius, y = d.AvgY, shake = d.YShake;
+        float next = current; string verdict, detail;
+        if (y > r * 0.45)
+        {
+            next = current + 0.05f;
+            verdict = "Recoil is winning — you're not pulling down enough";
+            detail = "Steady fire is eased off so the same thumb pull brings the gun down further. Also pull down a little earlier in the spray — the kick is strongest in the first half-second.";
+        }
+        else if (y < -r * 0.45)
+        {
+            next = current - 0.05f;
+            verdict = "You pull down too hard — the crosshair drops under the target";
+            detail = "Steady fire is made finer so your pull-down is softer and easier to match to the kick.";
+        }
+        else if (shake > r * 0.55)
+        {
+            next = current - 0.03f;
+            verdict = "Your pull-down is centred but shaky";
+            detail = "Steady fire is made a little finer so small thumb wobbles move the crosshair less. Try a slow, constant pull instead of small pulses.";
+        }
+        else
+        {
+            verdict = "Recoil under control";
+            detail = "Your pull-down matches the kick. Keep this setting.";
+        }
+        next = (float)Math.Round(Math.Clamp(next, 0.7f, 1f), 2);
+        return new(next, verdict, detail + $"  (vertical miss {y:+0;-0} px, shake {shake:0} px · steady fire {current:0.00} → {next:0.00})");
     }
 }

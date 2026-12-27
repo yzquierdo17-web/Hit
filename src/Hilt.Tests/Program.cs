@@ -924,6 +924,18 @@ T("Sticky 2: strafe drill scores and counts reversals", () =>
     True(idle.OnTargetPercent < d.OnTargetPercent, "idle scores lower");
     True(d.Advice().Length > 0, "advice");
 });
+T("Recoil coach: under-pull eases off, over-pull/shaky gets finer, clamps", () =>
+{
+    var pat = Hilt.Core.Features.RecoilPattern.All[0];
+    Hilt.Core.Features.RecoilDrill Drill(Func<double, double> pull) { var d = new Hilt.Core.Features.RecoilDrill { Pattern = pat }; for (double t = 0; t < 4; t += 0.005) { var (vx, vy) = pat.Velocity(t % 1.5, 0); d.Step(0.005, true, new Vec2(0, (float)pull(t)), 1); } return d; }
+    var none = new Hilt.Core.Features.RecoilDrill();
+    True(Hilt.Core.Features.RecoilCoach.Suggest(none, 0.9f).SteadyFire == 0.9f, "no data -> unchanged");
+    var under = Drill(_ => 0); var u = Hilt.Core.Features.RecoilCoach.Suggest(under, 0.85f);
+    True(under.AvgY > 0 && u.SteadyFire > 0.85f, $"under-pull -> ease off ({under.AvgY:0} px, {u.SteadyFire})");
+    var over = Drill(_ => -400); var o = Hilt.Core.Features.RecoilCoach.Suggest(over, 0.85f);
+    True(over.AvgY < 0 && o.SteadyFire < 0.85f, $"over-pull -> finer ({over.AvgY:0} px, {o.SteadyFire})");
+    True(Hilt.Core.Features.RecoilCoach.Suggest(over, 0.71f).SteadyFire >= 0.7f && Hilt.Core.Features.RecoilCoach.Suggest(under, 0.99f).SteadyFire <= 1f, "clamped 0.70–1.00");
+});
 T("Steady fire: long-range tune scales vertical only while aiming + firing", () =>
 {
     var p = Hilt.Core.Features.Sticky.Preset(); p.SetAimOnBumpers(true);
@@ -934,8 +946,8 @@ T("Steady fire: long-range tune scales vertical only while aiming + firing", () 
     True(Math.Abs(fire.Y) < Math.Abs(aim.Y) * 0.9f && Math.Abs(fire.Y) > Math.Abs(aim.Y) * 0.8f, $"vertical ~15% finer ({aim.Y:0.000} -> {fire.Y:0.000})");
     var still = new PadState { Buttons = Btn.LB | Btn.RB }; for (int i = 0; i < 20; i++) { e.Update(still, t, sink); t += 0.01; }
     True(e.LastOutput.RightStick.Length < 0.001f, "no stick input -> no movement (nothing automatic)");
-    e.WeaponIndex = 1; var arFire = Run(Btn.LB | Btn.RB); var arAim = Run(Btn.LB);
-    True(Math.Abs(arFire.Y - arAim.Y) < 0.01f, "other tunes unaffected");
+    e.WeaponIndex = 3; var arFire = Run(Btn.LB | Btn.RB); var arAim = Run(Btn.LB);
+    True(Math.Abs(arFire.Y - arAim.Y) < 0.01f, "steady fire 1.00 (sniper) = off");
 });
 T("Sticky 3: double-tap Home cycles tunes, Y swap follows, movement tune", () =>
 {

@@ -13,14 +13,14 @@ public static class StickyWeapons
     public static List<WeaponPreset> From(float[] baseCurve, float baseScale) => new()
     {
         // SMG: fights inside 15 m where overshoot is worst — tame the middle harder, keep full top for fast strafes.
-        new() { Name = "SMG / close", AdsScale = Math.Clamp(baseScale + 0.03f, 0.75f, 1f), AdsCurve = Shift(baseCurve, 0f, -0.04f) },
+        new() { Name = "SMG / close", AdsScale = Math.Clamp(baseScale + 0.03f, 0.75f, 1f), AdsCurve = Shift(baseCurve, 0f, -0.04f), FireVerticalScale = 0.95f },
         // AR: the base curve.
-        new() { Name = "AR / mid", AdsScale = baseScale, AdsCurve = (float[])baseCurve.Clone() },
+        new() { Name = "AR / mid", AdsScale = baseScale, AdsCurve = (float[])baseCurve.Clone(), FireVerticalScale = 0.92f },
         // Long range AR / LMG: beaming at 40 m+. A little slower and finer than AR, plus "steady fire" (15% finer
         // up/down while firing) so your own pull-down against recoil is smoother.
         new() { Name = "Long range", AdsScale = Math.Clamp(baseScale - 0.06f, 0.75f, 1f), AdsCurve = Shift(baseCurve, -0.02f, -0.01f), FireVerticalScale = 0.85f },
         // Sniper / marksman: finer first half for small corrections at long range.
-        new() { Name = "Sniper / long", AdsScale = Math.Clamp(baseScale - 0.12f, 0.75f, 1f), AdsCurve = Shift(baseCurve, -0.03f, -0.02f) },
+        new() { Name = "Sniper / long", AdsScale = Math.Clamp(baseScale - 0.12f, 0.75f, 1f), AdsCurve = Shift(baseCurve, -0.03f, -0.02f), FireVerticalScale = 1f },
     };
 
     /// <summary>Moves the low (points 0–2) and middle (3–6) of a curve, keeping it rising and ending at 1.</summary>
@@ -67,7 +67,12 @@ public static class StickyLearn
         }
         a.Blend = Toward(a.Blend, t.Blend, 0.01f);
         // Keep the per-weapon versions in step with the learned base.
-        if (next.Weapons.Any(w => w.AdsCurve != null)) next.Weapons = StickyWeapons.From(a.AdsCurve!, a.Scale);
+        if (next.Weapons.Any(w => w.AdsCurve != null))
+        {
+            var keep = next.Weapons.ToDictionary(w => w.Name, w => w.FireVerticalScale);
+            next.Weapons = StickyWeapons.From(a.AdsCurve!, a.Scale);
+            foreach (var w in next.Weapons) if (keep.TryGetValue(w.Name, out var fv) && fv != null) w.FireVerticalScale = fv;
+        }
         return new(next, changes);
     }
 }

@@ -213,10 +213,7 @@ public sealed partial class Pages
             hasWeaponTunes ? (UIElement)Ui.Row(
                 Ui.Labeled("Primary gun", Ui.Combo(P.Weapons.Select(w => w.Name).ToList(), Math.Clamp(P.WeaponSwap.Primary, 0, P.Weapons.Count - 1), i => { P.WeaponSwap.Primary = i; Ui.Changed?.Invoke(); })),
                 Ui.Labeled("Secondary gun", Ui.Combo(P.Weapons.Select(w => w.Name).ToList(), Math.Clamp(P.WeaponSwap.Secondary, 0, P.Weapons.Count - 1), i => { P.WeaponSwap.Secondary = i; Ui.Changed?.Invoke(); }))) : new StackPanel(),
-            P.Weapons.FirstOrDefault(w => w.FireVerticalScale != null) is { } lr
-                ? Ui.Slider("Long range: steady fire (up/down while firing)", () => lr.FireVerticalScale ?? 1f, v => { lr.FireVerticalScale = (float)v; Ui.Changed?.Invoke(); }, 0.7, 1.0, 0.01, "0.00",
-                    "While you aim AND fire with the Long range tune, your up/down stick is this much finer, so your own pull-down against recoil is smoother and easier to hold steady. 1.00 = off. It only scales your stick — it never pulls down for you.")
-                : (UIElement)new StackPanel(),
+            SteadyFireSliders(),
             new TextBlock { Text = "Movement tune", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) },
             Ui.Check("Snappier strafes and slide cancels (left stick)", () => Sticky.HasMovementTune(P.LeftStick),
                 v => { if (v) Sticky.MovementTune(P.LeftStick); else { P.LeftStick.Curve = CurveKind.Linear; P.LeftStick.Gate = Gate.Circle; P.LeftStick.OuterDeadzone = 0.03f; } Ui.Changed?.Invoke(); },
@@ -235,6 +232,22 @@ public sealed partial class Pages
             Ui.Row(Ui.Btn("▶  Start test", () => { _zdz = new Hilt.Core.Features.ZeroDeadzoneTest(); _zdzResult!.Children.Clear(); }, primary: true),
                    Ui.Btn("Cancel", () => { _zdz = null; _zdzStatus!.Text = "Cancelled."; })),
             _zdzResult), "Make Sticky even stronger");
+    }
+
+    /// <summary>One "steady fire" slider per weapon tune (finer up/down while aiming + firing). 1.00 = off.</summary>
+    private UIElement SteadyFireSliders()
+    {
+        var tunes = P.Weapons.Where(w => w.FireVerticalScale != null).ToList();
+        var box = new StackPanel();
+        if (tunes.Count == 0) return box;
+        box.Children.Add(new TextBlock { Text = "Recoil control — steady fire", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) });
+        box.Children.Add(Ui.Note("While you aim AND fire, your up/down stick gets finer by this much, so YOUR pull-down against the kick is smoother and easier to hold on target. Lower = finer. 1.00 = off. It only scales your thumb's input — it never pulls down for you. The Recoil coach on the Trainer page can set these from a drill."));
+        foreach (var w in tunes)
+        {
+            var wt = w;
+            box.Children.Add(Ui.Slider($"{wt.Name}", () => wt.FireVerticalScale ?? 1f, v => { wt.FireVerticalScale = (float)v; Ui.Changed?.Invoke(); }, 0.7, 1.0, 0.01, "0.00"));
+        }
+        return box;
     }
 
     private string WeaponText()
