@@ -128,9 +128,11 @@ public sealed partial class Pages
             Ui.Row(
                 Ui.Btn("🎯  Use Spartan Sticky", () => ApplyPreset(Sticky.FromHistory(ReportStore.Load()).Profile,
                     "Spartan Sticky is live (tuned to your matches) and switches on for Call of Duty. Match the in-game settings below."), primary: true),
+                Ui.Btn("🎯  Use Spartan Sticky 2 (gyro)", () => ApplyPreset(Sticky.FromHistory(ReportStore.Load(), Sticky.Preset2()).Profile,
+                    "Spartan Sticky 2 is live: Sticky + gyro while aiming (LB). Lay the controller flat for 3 s so the gyro calibrates."), primary: true),
                 Ui.Btn("Tune to my matches", () =>
                 {
-                    var r = Sticky.FromHistory(ReportStore.Load());
+                    var r = Sticky.FromHistory(ReportStore.Load(), P.Name == Sticky.Name2 ? Sticky.Preset2() : null);
                     outp.Children.Clear();
                     outp.Children.Add(new TextBlock { Text = r.Matches == 0 ? "No matches yet" : $"What {r.Matches} recent matches say about you", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) });
                     foreach (var t in r.Traits)
@@ -165,7 +167,7 @@ public sealed partial class Pages
             fresh.Gyro.Bias = p.Gyro.Bias;
             fresh.LeftStick.CenterOffset = p.LeftStick.CenterOffset; fresh.LeftStick.RangeScale = p.LeftStick.RangeScale;
             fresh.RightStick.CenterOffset = p.RightStick.CenterOffset; fresh.RightStick.RangeScale = p.RightStick.RangeScale;
-            if (fresh.Name == Sticky.Name) Sticky.AddTuneSwitch(fresh);   // double-tap Home = next tune
+            if (Sticky.IsSticky(fresh.Name)) Sticky.AddTuneSwitch(fresh);   // double-tap Home = next tune
             p = store.Replace(p, fresh);
         }
         // Warzone / MW (Battle.net: cod.exe) and Black Ops 6 (Steam: cod24-cod.exe) all switch to this profile.

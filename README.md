@@ -4,6 +4,10 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.10
+- **Spartan Sticky 2** — everything in Sticky plus gyro aiming tuned to keep aim assist ON: gyro feeds the right stick (never mouse) and adds to your thumb, only while aiming (LB), low sensitivity for micro-corrections (240°/s full), light acceleration, tremor removal, 85% vertical. Aim page → "Use Spartan Sticky 2 (gyro)". Recommended automatically for DualSense / DualShock 4.
+- Thumb-rest alert now counts gyro movement as tracking.
+
 ## New in 2.9.1
 - **Steady fire on every weapon tune** — SMG 0.95, AR 0.92, Long range 0.85, Sniper off; one slider per tune (Aim page → Recoil control). It only makes your own up/down input finer while aiming + firing; it never pulls down for you.
 - **Recoil coach** (Trainer) — after a recoil drill it reads whether the kick is winning, you over-pull, or your pull is shaky, and sets steady fire for your active tune with one click. The drill now uses your real tune when you hold LB.

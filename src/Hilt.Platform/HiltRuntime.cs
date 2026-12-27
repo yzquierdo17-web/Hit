@@ -161,7 +161,7 @@ public sealed class HiltRuntime : IDisposable
             try { Hilt.Core.Features.ReportStore.Append(r); } catch { }
             Notice?.Invoke($"Match report: {r.Summary}");
             Report?.Invoke(r);
-            if (Settings.StickyAutoLearn && pr.Name == Hilt.Core.Features.Sticky.Name && r.Minutes >= 3) LearnSticky(pr);
+            if (Settings.StickyAutoLearn && Hilt.Core.Features.Sticky.IsSticky(pr.Name) && r.Minutes >= 3) LearnSticky(pr);
         };
         BuildMenu();
         // One control layout for every profile (aim LB / fire RB by default).
@@ -493,7 +493,7 @@ public sealed class HiltRuntime : IDisposable
                 bool firing = prof.AimOnBumpers ? (Engine.LastOutput.Buttons & Btn.RB) != 0 : Engine.LastOutput.RightTrigger >= 0.5f;
                 if (_haptic.Step(hs, firing, now)) Source.Rumble(0, hs.Strength, (uint)Math.Clamp(hs.PulseMs, 10, 120));
                 if (_buzzLeft > 0 && now >= _nextBuzz) { Source.Rumble(0.45f, 0.25f, 70); _buzzLeft--; _nextBuzz = now + 0.17; }
-                if (_thumbRest.Step(prof.ThumbRest, prof.IsAiming(raw), raw.RightStick, prof.RightStick.InnerDeadzone, now))
+                if (_thumbRest.Step(prof.ThumbRest, prof.IsAiming(raw), Engine.LastOutput.RightStick, 0f, now))
                     Source.Rumble(prof.ThumbRest.Strength, prof.ThumbRest.Strength * 0.5f, 90);
                 if (Settings.DriftWatch) Drift.Add(raw, now);
                 if (Settings.HealthTracking && _devKey.Length > 0) Health.Feed(raw, now);

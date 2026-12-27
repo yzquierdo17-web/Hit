@@ -356,7 +356,7 @@ T("DualSense + brand detection", () =>
     True(DeviceInfo.BrandOf(0, "Leadjoy Saber Plus") == Brand.LeadjoySaber, "saber");
     True(DeviceInfo.BrandOf(0x3537, "") == Brand.GameSir, "gamesir");
 });
-T("presets include new profiles", () => True(Presets.All().Count() == 12, $"{Presets.All().Count()}"));
+T("presets include new profiles", () => True(Presets.All().Count() == 13, $"{Presets.All().Count()}"));
 
 T("phone remote: page, PIN, state, actions, lockout", () =>
 {
@@ -923,6 +923,18 @@ T("Sticky 2: strafe drill scores and counts reversals", () =>
     while (idle.Running) idle.Step(0.005, default, true, 900);
     True(idle.OnTargetPercent < d.OnTargetPercent, "idle scores lower");
     True(d.Advice().Length > 0, "advice");
+});
+T("Spartan Sticky 2: gyro keeps aim assist, only while aiming, adds to thumb", () =>
+{
+    var p = Hilt.Core.Features.Sticky.Preset2(); p.SetAimOnBumpers(true);
+    True(p.Name == "Spartan Sticky 2", "name");
+    True(p.Gyro.Output == GyroOutput.RightStick && p.Gyro.MixWithStick, "gyro -> right stick, added to thumb");
+    True(p.Gyro.Activation == GyroActivation.WhileHeld && p.Gyro.ActivationButton == Btn.LB, "only while aiming on LB");
+    True(p.Weapons.Count == 4 && p.ThumbRest.Enabled && Hilt.Core.Features.Sticky.HasMovementTune(p.LeftStick), "keeps everything from Sticky");
+    True(AimAssist.Score(p) == 100, "aim assist score 100");
+    var s1 = Hilt.Core.Features.StickyLearn.Learn(p, new List<Hilt.Core.Features.MatchReport>());
+    True(s1.Next.Gyro.Output == GyroOutput.RightStick, "auto-learn keeps the gyro");
+    True(Hilt.Core.Features.Sticky.IsSticky("Spartan Sticky 2") && Hilt.Core.Features.Sticky.IsSticky("Spartan Sticky"), "both learn");
 });
 T("Recoil coach: under-pull eases off, over-pull/shaky gets finer, clamps", () =>
 {

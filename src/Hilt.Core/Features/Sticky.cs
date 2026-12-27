@@ -90,6 +90,41 @@ public static class Sticky
         p.Map[Btn.Guide] = m;
     }
 
+    public const string Name2 = "Spartan Sticky 2";
+    public static bool IsSticky(string name) => name == Name || name == Name2;
+
+    /// <summary>
+    /// Spartan Sticky 2 = Spartan Sticky + gyro aiming, tuned so aim assist stays ON:
+    ///  • Gyro feeds the RIGHT STICK (never mouse — mouse input switches CoD to mouse aiming and kills aim assist).
+    ///  • Gyro is ADDED to your thumb, not replacing it, so thumb tracking still drives rotational aim assist and
+    ///    gyro does the fine corrections on top. Gyro output is stick input, so the game's assist treats it as tracking.
+    ///  • Only while aiming (LB): hip-fire, sprinting and looting stay stick-only, no accidental drift.
+    ///  • Low sensitivity for precision (240°/s = full stick): your wrist makes micro-corrections; big turns stay on
+    ///    the stick. Light acceleration so a quick wrist flick still catches a fast strafe.
+    ///  • Tremor removal that keeps micro-movements, vertical 85% (wrists move more up/down — also steadies sprays),
+    ///    small anti-deadzone so tiny wrist motion reaches the game with in-game deadzone at 0.
+    /// Needs a controller with a gyro that Spartan can read: DualSense / DualShock 4 (or Saber in Switch mode).
+    /// </summary>
+    public static Profile Preset2()
+    {
+        var p = Preset();
+        p.Name = Name2;
+        p.Notes = "Spartan Sticky plus gyro: tilt the controller for fine corrections while you aim (LB); your thumb still does the big moves and keeps aim assist on. " +
+                  "Gyro feeds the right stick, so CoD still sees a controller with full aim assist. Works with a DualSense or DualShock 4 (Saber only in Switch mode). " +
+                  "Put the controller flat and still for 3 seconds after connecting so the gyro calibrates.  " + p.Notes;
+        p.Gyro = new GyroSettings
+        {
+            Output = GyroOutput.RightStick, MixWithStick = true,
+            Activation = GyroActivation.WhileHeld, ActivationButton = Btn.LTDigital,   // follows the LB aim layout
+            Space = GyroSpace.Player,
+            StickFullScaleDps = 240f, StickAntiDeadzone = 0.05f,
+            Tightening = 2.0f, Deadzone = 0.4f, SmoothBelow = 5f,
+            AccelMultiplier = 1.3f, LowSpeed = 30f, HighSpeed = 160f,
+            VerticalScale = 0.85f, AutoCalibrate = true,
+        };
+        return p;
+    }
+
     /// <summary>In-game settings that go with Spartan Sticky (Warzone / Black Ops menus).</summary>
     public static readonly (string Setting, string Value)[] InGame =
     {
