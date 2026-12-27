@@ -259,6 +259,9 @@ public sealed class MappingEngine
             }
             float k = 1f - (1f - adsScale) * _slowBlend;
             outR *= k;
+            // Steady fire (per weapon tune): finer vertical control while aiming and firing — your input, just scaled.
+            if (wAds?.FireVerticalScale is float fv && fv < 1f && p.IsFiring(raw))
+                outR = new Vec2(outR.X, outR.Y * (1f - (1f - Math.Clamp(fv, 0.6f, 1f)) * _slowBlend));
             if (slow.AffectsGyro) { mouseDx = (int)MathF.Round(mouseDx * k); mouseDy = (int)MathF.Round(mouseDy * k); }
         }
 

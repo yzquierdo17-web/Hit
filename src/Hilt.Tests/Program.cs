@@ -857,15 +857,17 @@ T("Spartan Sticky: tunes itself from match history", () =>
 T("Sticky 2: weapon tunes, per-weapon ADS in engine", () =>
 {
     var p = Hilt.Core.Features.Sticky.Preset();
-    True(p.Weapons.Count == 3 && p.Weapons.All(w => w.AdsCurve != null && w.AdsCurve[7] == 1f), "three tunes");
+    True(p.Weapons.Count == 4 && p.Weapons.All(w => w.AdsCurve != null && w.AdsCurve[7] == 1f), "three tunes");
     True(p.Weapons[0].AdsCurve![4] < p.Weapons[1].AdsCurve![4], "SMG tames the middle more than AR");
-    True(p.Weapons[2].AdsScale < p.Weapons[1].AdsScale && p.Weapons[2].AdsCurve![0] < p.Weapons[1].AdsCurve![0], "sniper finer");
+    True(p.Weapons[3].AdsScale < p.Weapons[1].AdsScale && p.Weapons[3].AdsCurve![0] < p.Weapons[1].AdsCurve![0], "sniper finer");
+    True(p.Weapons[2].Name == "Long range" && p.Weapons[2].AdsScale < p.Weapons[1].AdsScale && p.Weapons[2].AdsScale > p.Weapons[3].AdsScale, "long range between AR and sniper");
+    True(p.Weapons[2].FireVerticalScale is > 0.6f and < 1f, "long range has steady fire");
     True(p.Weapons.All(w => w.Scale == 1f && w.Exponent == 1f), "hip-fire untouched");
     p.SetAimOnBumpers(true);
     var (e, sink) = Make(p);
     Vec2 Out(int weapon) { e.WeaponIndex = weapon; var s = new PadState { RightStick = new Vec2(0.6f, 0), Buttons = Btn.LB };
         for (int i = 0; i < 40; i++) e.Update(s, i * 0.01, sink); return e.LastOutput.RightStick; }
-    float smg = Out(0).X, ar = Out(1).X, sn = Out(2).X;
+    float smg = Out(0).X, ar = Out(1).X, sn = Out(3).X;
     True(sn < ar && smg < ar + 0.05f, $"sniper slower than AR while aiming ({smg:0.000} {ar:0.000} {sn:0.000})");
 });
 T("Sticky 2: auto-learn takes small steps only", () =>
@@ -879,7 +881,7 @@ T("Sticky 2: auto-learn takes small steps only", () =>
     True(Math.Abs(st.Next.AimSlowdown.Scale - p.AimSlowdown.Scale) <= 0.021f, "scale step small");
     for (int i = 0; i < 8; i++) True(Math.Abs(st.Next.AimSlowdown.AdsCurve[i] - p.AimSlowdown.AdsCurve[i]) <= 0.031f, "curve step small");
     True(AimAssist.Score(st.Next) == 100, "still aim-assist friendly");
-    True(st.Next.Weapons.Count == 3, "weapon tunes follow");
+    True(st.Next.Weapons.Count == 4, "weapon tunes follow");
     var again = Hilt.Core.Features.StickyLearn.Learn(st.Next, h);
     True(again.Next.AimSlowdown.Scale <= st.Next.AimSlowdown.Scale, "keeps moving the same way");
 });
@@ -922,6 +924,19 @@ T("Sticky 2: strafe drill scores and counts reversals", () =>
     True(idle.OnTargetPercent < d.OnTargetPercent, "idle scores lower");
     True(d.Advice().Length > 0, "advice");
 });
+T("Steady fire: long-range tune scales vertical only while aiming + firing", () =>
+{
+    var p = Hilt.Core.Features.Sticky.Preset(); p.SetAimOnBumpers(true);
+    var (e, sink) = Make(p); e.WeaponIndex = 2; double t = 0;
+    Vec2 Run(Btn b) { var s = new PadState { RightStick = new Vec2(0.5f, -0.5f), Buttons = b }; for (int i = 0; i < 40; i++) { e.Update(s, t, sink); t += 0.01; } return e.LastOutput.RightStick; }
+    var aim = Run(Btn.LB); var fire = Run(Btn.LB | Btn.RB);
+    True(Math.Abs(fire.X - aim.X) < 0.01f, "horizontal unchanged");
+    True(Math.Abs(fire.Y) < Math.Abs(aim.Y) * 0.9f && Math.Abs(fire.Y) > Math.Abs(aim.Y) * 0.8f, $"vertical ~15% finer ({aim.Y:0.000} -> {fire.Y:0.000})");
+    var still = new PadState { Buttons = Btn.LB | Btn.RB }; for (int i = 0; i < 20; i++) { e.Update(still, t, sink); t += 0.01; }
+    True(e.LastOutput.RightStick.Length < 0.001f, "no stick input -> no movement (nothing automatic)");
+    e.WeaponIndex = 1; var arFire = Run(Btn.LB | Btn.RB); var arAim = Run(Btn.LB);
+    True(Math.Abs(arFire.Y - arAim.Y) < 0.01f, "other tunes unaffected");
+});
 T("Sticky 3: double-tap Home cycles tunes, Y swap follows, movement tune", () =>
 {
     var p = Hilt.Core.Features.Sticky.Preset(); p.SetAimOnBumpers(true);
@@ -932,7 +947,7 @@ T("Sticky 3: double-tap Home cycles tunes, Y swap follows, movement tune", () =>
     void Frame(Btn b) { e.Update(new PadState { Buttons = b }, t, sink); t += 0.01; }
     for (int i = 0; i < 5; i++) Frame(Btn.Guide); for (int i = 0; i < 8; i++) Frame(Btn.None);
     for (int i = 0; i < 5; i++) Frame(Btn.Guide); for (int i = 0; i < 40; i++) Frame(Btn.None);
-    True(e.WeaponIndex == (start + 1) % 3, $"double-tap Home -> next tune ({start} -> {e.WeaponIndex})");
+    True(e.WeaponIndex == (start + 1) % 4, $"double-tap Home -> next tune ({start} -> {e.WeaponIndex})");
     True(p.WeaponSwap.Enabled && p.WeaponSwap.Button == Btn.Y, "swap follow on");
     e.WeaponIndex = p.WeaponSwap.Primary;
     for (int i = 0; i < 10; i++) Frame(Btn.Y); for (int i = 0; i < 5; i++) Frame(Btn.None);

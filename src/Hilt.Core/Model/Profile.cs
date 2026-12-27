@@ -77,6 +77,9 @@ public sealed class WeaponPreset
     public float[]? AdsCurve { get; set; }
     /// <summary>Optional: aiming speed for this weapon type.</summary>
     public float? AdsScale { get; set; }
+    /// <summary>Optional "steady fire": vertical right-stick output while aiming AND firing (1 = unchanged, 0.85 = 15% finer up/down
+    /// so your own pull-down is smoother). It only scales your stick — it never moves the aim by itself.</summary>
+    public float? FireVerticalScale { get; set; }
     public static List<WeaponPreset> Defaults() => new()
     {
         new() { Name = "AR", Scale = 1.00f, Exponent = 1.00f },

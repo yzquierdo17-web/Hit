@@ -197,7 +197,7 @@ public sealed partial class Pages
             Ui.Row(Ui.Btn("Undo last learning step", () => { if (_rt.CanUndoStickyLearn) { _rt.UndoStickyLearn(); _win.Rebuild(); } else _win.Notify("Nothing to undo yet."); })),
             new TextBlock { Text = "Weapon tunes", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) },
             Ui.Note(hasWeaponTunes
-                ? "Three aiming curves: SMG / close (tames overshoot hardest), AR / mid (your base), Sniper / long (finest small movements). Switch in game from the quick menu (Home button → Weapon) or with weapon-swap follow. Hip-fire is never changed."
+                ? "Four aiming curves: SMG / close (tames overshoot hardest), AR / mid (your base), Long range for ARs/LMGs at 40 m+ (finer, with steady fire), Sniper / long (finest small movements). Switch in game from the quick menu (Home button → Weapon) or with weapon-swap follow. Hip-fire is never changed."
                 : "This profile has no Sticky weapon tunes. Use Spartan Sticky to get SMG / AR / Sniper versions."),
             weapon,
             hasWeaponTunes ? (UIElement)Ui.Row(
@@ -206,13 +206,17 @@ public sealed partial class Pages
             Ui.Check("Double-tap Home = next weapon tune", () => P.Map.TryGetValue(Btn.Guide, out var g) && g.DoubleTap?.Kind == ActionKind.WeaponNext,
                 v => { if (v) Sticky.AddTuneSwitch(P); else if (P.Map.TryGetValue(Btn.Guide, out var g)) g.DoubleTap = null; Ui.Changed?.Invoke(); },
                 "Fastest way to switch in a match: double-tap the Home button. Single tap is still Home, hold is still the quick menu. Input to the game never pauses."),
-            Ui.Check("Buzz to confirm the tune (1 = SMG, 2 = AR, 3 = Sniper)", () => _rt.Settings.TuneBuzz, v => { _rt.Settings.TuneBuzz = v; _win.MarkSettingsChanged(); },
+            Ui.Check("Buzz to confirm the tune (1 = SMG, 2 = AR, 3 = Long range, 4 = Sniper)", () => _rt.Settings.TuneBuzz, v => { _rt.Settings.TuneBuzz = v; _win.MarkSettingsChanged(); },
                 "Short buzzes tell you which tune is active without looking at the screen.", app: true),
             Ui.Check("Switch the tune when I swap weapons (tap Y)", () => P.WeaponSwap.Enabled, v => { P.WeaponSwap.Enabled = v; P.WeaponSwap.Button = Btn.Y; Ui.Changed?.Invoke(); },
                 "Tap Y to swap guns in game and Spartan swaps the tune with it. Holding Y doesn't count (that's a different action in CoD). If it ever gets out of step, double-tap Home once."),
             hasWeaponTunes ? (UIElement)Ui.Row(
                 Ui.Labeled("Primary gun", Ui.Combo(P.Weapons.Select(w => w.Name).ToList(), Math.Clamp(P.WeaponSwap.Primary, 0, P.Weapons.Count - 1), i => { P.WeaponSwap.Primary = i; Ui.Changed?.Invoke(); })),
                 Ui.Labeled("Secondary gun", Ui.Combo(P.Weapons.Select(w => w.Name).ToList(), Math.Clamp(P.WeaponSwap.Secondary, 0, P.Weapons.Count - 1), i => { P.WeaponSwap.Secondary = i; Ui.Changed?.Invoke(); }))) : new StackPanel(),
+            P.Weapons.FirstOrDefault(w => w.FireVerticalScale != null) is { } lr
+                ? Ui.Slider("Long range: steady fire (up/down while firing)", () => lr.FireVerticalScale ?? 1f, v => { lr.FireVerticalScale = (float)v; Ui.Changed?.Invoke(); }, 0.7, 1.0, 0.01, "0.00",
+                    "While you aim AND fire with the Long range tune, your up/down stick is this much finer, so your own pull-down against recoil is smoother and easier to hold steady. 1.00 = off. It only scales your stick — it never pulls down for you.")
+                : (UIElement)new StackPanel(),
             new TextBlock { Text = "Movement tune", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 2) },
             Ui.Check("Snappier strafes and slide cancels (left stick)", () => Sticky.HasMovementTune(P.LeftStick),
                 v => { if (v) Sticky.MovementTune(P.LeftStick); else { P.LeftStick.Curve = CurveKind.Linear; P.LeftStick.Gate = Gate.Circle; P.LeftStick.OuterDeadzone = 0.03f; } Ui.Changed?.Invoke(); },

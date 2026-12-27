@@ -4,6 +4,10 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.9
+- **Long range weapon tune** — for ARs and LMGs at 40 m+: between AR / mid and Sniper, finer small movements. Order is now SMG → AR → Long range → Sniper (1–4 buzzes).
+- **Steady fire** (Long range tune) — while you aim and fire, your up/down stick is 15% finer so your own pull-down against recoil is smoother. Adjustable; it only scales your input and never pulls down for you.
+
 ## New in 2.8.1
 - The mini box now shows your active weapon tune (🔫 SMG / close, AR / mid, Sniper / long) and updates the moment you switch.
 

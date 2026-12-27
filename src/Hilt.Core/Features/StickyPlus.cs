@@ -16,6 +16,9 @@ public static class StickyWeapons
         new() { Name = "SMG / close", AdsScale = Math.Clamp(baseScale + 0.03f, 0.75f, 1f), AdsCurve = Shift(baseCurve, 0f, -0.04f) },
         // AR: the base curve.
         new() { Name = "AR / mid", AdsScale = baseScale, AdsCurve = (float[])baseCurve.Clone() },
+        // Long range AR / LMG: beaming at 40 m+. A little slower and finer than AR, plus "steady fire" (15% finer
+        // up/down while firing) so your own pull-down against recoil is smoother.
+        new() { Name = "Long range", AdsScale = Math.Clamp(baseScale - 0.06f, 0.75f, 1f), AdsCurve = Shift(baseCurve, -0.02f, -0.01f), FireVerticalScale = 0.85f },
         // Sniper / marksman: finer first half for small corrections at long range.
         new() { Name = "Sniper / long", AdsScale = Math.Clamp(baseScale - 0.12f, 0.75f, 1f), AdsCurve = Shift(baseCurve, -0.03f, -0.02f) },
     };
