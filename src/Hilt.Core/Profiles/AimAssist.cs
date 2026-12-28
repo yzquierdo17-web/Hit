@@ -14,12 +14,14 @@ public static class AimAssist
     /// <summary>Settings that weaken in-game aim assist or add delay, explained in plain words.</summary>
     public static List<Check> Review(Profile p, bool gameUsesDynamicCurve = true)
     {
+        if (p.GameCurveLinear) gameUsesDynamicCurve = false;
         var r = p.RightStick; var l = p.LeftStick; var list = new List<Check>();
         list.Add(r.InnerDeadzone <= 0.06f
             ? new(true, $"Right stick deadzone {r.InnerDeadzone:0.00} — small aim corrections reach the game.")
             : new(false, $"Right stick deadzone {r.InnerDeadzone:0.00} is large: small tracking movements are dropped, so rotational aim assist kicks in less. Try ≤ 0.05 (TMR sticks rarely need more)."));
         list.Add(r.Curve == CurveKind.Linear || !gameUsesDynamicCurve
-            ? new(true, "Right stick curve is Linear in Spartan — the game's Dynamic curve is the only curve applied.")
+            ? new(true, r.Curve == CurveKind.Linear ? "Right stick curve is Linear in Spartan — the game's Dynamic curve is the only curve applied."
+                                                    : "Spartan's curve is the only curve — keep the in-game Aim response curve on Linear.")
             : new(false, $"Right stick curve is {r.Curve} in Spartan AND Dynamic in game — two curves stack and make small movements too slow. Set Spartan to Linear."));
         list.Add(r.AntiShake <= 1.5f && (r.RcFilterHz == 0 || r.RcFilterHz >= 40)
             ? new(true, "No heavy smoothing on the right stick — no added aim delay.")
@@ -84,7 +86,7 @@ public static class AimAssist
         var r = p.RightStick;
         r.InnerDeadzone = Math.Min(r.InnerDeadzone, 0.03f);
         r.OuterDeadzone = 0.02f;
-        r.Curve = CurveKind.Linear;
+        if (!p.GameCurveLinear) r.Curve = CurveKind.Linear;
         r.Shape = DeadzoneShape.ScaledRadial;
         r.AntiShake = Math.Min(r.AntiShake, 0.8f);
         r.RcFilterHz = 0;

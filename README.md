@@ -4,6 +4,9 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.11
+- **Spartan Curve** in Spartan Sticky 1 and 2 — a custom right-stick curve built for aim assist: near-linear micro range (0.10/0.20) so small tracking always reaches the game, a slightly slowed precision band (0.30/0.41/0.53) where up-close overshoot happens, and a steep top (0.67/0.83/1.00) for full turn speed. It's the only curve: set the in-game Aim response curve to **Linear**.
+
 ## New in 2.10
 - **Spartan Sticky 2** — everything in Sticky plus gyro aiming tuned to keep aim assist ON: gyro feeds the right stick (never mouse) and adds to your thumb, only while aiming (LB), low sensitivity for micro-corrections (240°/s full), light acceleration, tremor removal, 85% vertical. Aim page → "Use Spartan Sticky 2 (gyro)". Recommended automatically for DualSense / DualShock 4.
 - Thumb-rest alert now counts gyro movement as tracking.

@@ -20,6 +20,17 @@ public static class Sticky
 {
     public const string Name = "Spartan Sticky";
 
+    /// <summary>
+    /// Spartan Curve — the right-stick curve (output at stick 1/8 … 8/8), built for aim assist:
+    ///  • 0–25%: almost linear (0.10, 0.20) — micro-tracking always reaches the game, so rotational aim assist stays
+    ///    switched on and small corrections aren't swallowed by a slow start (the weak spot of Dynamic/Standard).
+    ///  • 25–65%: a little under linear (0.30, 0.41, 0.53) — the "precision band" where up-close overshoot happens,
+    ///    so the crosshair settles on the target instead of flying past it.
+    ///  • 65–100%: climbs steeply (0.67, 0.83, 1.00) — full turn speed is still there for strafing targets and 180s.
+    /// It replaces the game's Dynamic curve (set Aim response curve to Linear in game), so there's exactly one curve.
+    /// </summary>
+    public static readonly float[] SpartanCurve = { 0.10f, 0.20f, 0.30f, 0.41f, 0.53f, 0.67f, 0.83f, 1f };
+
     /// <summary>ADS curve (output at stick 1/8 … 8/8): full-strength micro range, tamed middle, full top.</summary>
     public static readonly float[] BaseAdsCurve = { 0.12f, 0.23f, 0.33f, 0.44f, 0.56f, 0.70f, 0.85f, 1f };
 
@@ -35,7 +46,10 @@ public static class Sticky
             string.Join(" · ", InGame.Select(x => $"{x.Setting} {x.Value}"));
         p.RightStick.InnerDeadzone = 0.02f;
         p.RightStick.OuterDeadzone = 0.01f;
-        p.RightStick.Curve = CurveKind.Linear;       // the game's Dynamic curve is the only main curve
+        // Spartan Curve: the ONLY right-stick curve (set the in-game curve to Linear so they don't stack).
+        p.RightStick.Curve = CurveKind.Custom;
+        p.RightStick.CustomCurve = (float[])SpartanCurve.Clone();
+        p.GameCurveLinear = true;
         p.RightStick.AntiShake = 0f;
         p.RightStick.RcFilterHz = 0f;
         p.RightStick.RampTime = 0f;
@@ -130,7 +144,7 @@ public static class Sticky
     {
         ("Aim assist type", "Precision (strongest slowdown when your crosshair is on the target)"),
         ("Target / ADS aim assist", "On / On"),
-        ("Aim response curve", "Dynamic"),
+        ("Aim response curve", "Linear (Spartan Curve does the shaping — Dynamic would stack a second curve)"),
         ("Sensitivity", "1.50 / 1.50 (up close you overshoot less than at 1.60)"),
         ("ADS multiplier / ADS Focus", "0.95 / 0.90"),
         ("Right stick min / max", "0 / 99"),

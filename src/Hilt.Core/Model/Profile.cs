@@ -278,6 +278,9 @@ public sealed class Profile
     public PrecisionSettings Precision { get; set; } = new();
     /// <summary>Rumble nudge when your thumb rests while aiming (training aid).</summary>
     public Hilt.Core.Features.ThumbRestSettings ThumbRest { get; set; } = new();
+    /// <summary>True when the in-game aim response curve is set to Linear because Spartan's own curve does the shaping
+    /// (so a custom right-stick curve here is the ONLY curve, not stacked on the game's Dynamic curve).</summary>
+    public bool GameCurveLinear { get; set; }
     public List<WeaponPreset> Weapons { get; set; } = WeaponPreset.Defaults();
     public HapticShotSettings HapticShots { get; set; } = new();
     /// <summary>Follow the in-game weapon swap: each tap of the swap button flips between two weapon presets.</summary>

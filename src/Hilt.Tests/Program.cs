@@ -829,7 +829,7 @@ T("AI tuner (built-in): understands complaints, changes only real settings withi
 T("Spartan Sticky: aim-assist friendly, LB layout, scores 100", () =>
 {
     var p = Hilt.Core.Features.Sticky.Preset();
-    True(p.RightStick.InnerDeadzone <= 0.03f && p.RightStick.Curve == CurveKind.Linear && p.RightStick.AntiShake == 0 && p.RightStick.RampTime == 0, "no delay, no stacked curve");
+    True(p.RightStick.InnerDeadzone <= 0.03f && p.RightStick.Curve == CurveKind.Custom && p.GameCurveLinear && p.RightStick.AntiShake == 0 && p.RightStick.RampTime == 0, "no delay, no stacked curve");
     True(p.AimSlowdown.Enabled && p.AimSlowdown.UseAdsCurve && p.AimSlowdown.Scale >= 0.6f, "ADS curve on, mild");
     var c = p.AimSlowdown.AdsCurve;
     True(c[7] == 1f && c[0] >= 0.11f && c[3] < 0.5f, "full top, full-strength micro range, tamed middle");
@@ -923,6 +923,24 @@ T("Sticky 2: strafe drill scores and counts reversals", () =>
     while (idle.Running) idle.Step(0.005, default, true, 900);
     True(idle.OnTargetPercent < d.OnTargetPercent, "idle scores lower");
     True(d.Advice().Length > 0, "advice");
+});
+T("Spartan Curve: one curve, near-linear micro range, tamed middle, full top", () =>
+{
+    var c = Hilt.Core.Features.Sticky.SpartanCurve;
+    True(c.Length == 8 && c[7] == 1f, "8 points ending at 1");
+    for (int i = 1; i < 8; i++) True(c[i] > c[i - 1], "rises");
+    True(c[0] >= 0.09f && c[1] >= 0.19f, "micro range ~linear (aim assist keeps engaging)");
+    True(c[3] < 0.5f && c[4] < 0.625f, "precision band under linear");
+    True(c[7] - c[6] > c[1] - c[0], "steep top for turn speed");
+    var p1 = Hilt.Core.Features.Sticky.Preset(); var p2 = Hilt.Core.Features.Sticky.Preset2();
+    True(p1.RightStick.Curve == CurveKind.Custom && p2.RightStick.Curve == CurveKind.Custom && p2.RightStick.CustomCurve![3] == c[3], "both Sticky profiles use it");
+    True(AimAssist.Score(p1) == 100 && AimAssist.Score(p2) == 100, "scores 100 because the game curve is Linear");
+    var stacked = Hilt.Core.Features.Sticky.Preset(); stacked.GameCurveLinear = false;
+    True(AimAssist.Score(stacked) < 100, "warns if the game's Dynamic curve would stack");
+    AimAssist.Tune(p1); True(p1.RightStick.Curve == CurveKind.Custom, "auto-tune keeps Spartan Curve");
+    var (e, sink) = Make(Hilt.Core.Features.Sticky.Preset()); double t = 0;
+    for (int i = 0; i < 10; i++) { e.Update(new PadState { RightStick = new Vec2(0.5f, 0) }, t, sink); t += 0.01; }
+    True(e.LastOutput.RightStick.X < 0.47f && e.LastOutput.RightStick.X > 0.35f, $"half push hip-fire ~0.41 ({e.LastOutput.RightStick.X:0.000})");
 });
 T("Spartan Sticky 2: gyro keeps aim assist, only while aiming, adds to thumb", () =>
 {
