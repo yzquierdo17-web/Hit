@@ -356,7 +356,7 @@ T("DualSense + brand detection", () =>
     True(DeviceInfo.BrandOf(0, "Leadjoy Saber Plus") == Brand.LeadjoySaber, "saber");
     True(DeviceInfo.BrandOf(0x3537, "") == Brand.GameSir, "gamesir");
 });
-T("presets include new profiles", () => True(Presets.All().Count() == 13, $"{Presets.All().Count()}"));
+T("presets include new profiles", () => True(Presets.All().Count() == 14, $"{Presets.All().Count()}"));
 
 T("phone remote: page, PIN, state, actions, lockout", () =>
 {
@@ -923,6 +923,22 @@ T("Sticky 2: strafe drill scores and counts reversals", () =>
     while (idle.Running) idle.Step(0.005, default, true, 900);
     True(idle.OnTargetPercent < d.OnTargetPercent, "idle scores lower");
     True(d.Advice().Length > 0, "advice");
+});
+T("Spartan Sticky 4: thumb-led, gyro capped at 30%, aim assist 100", () =>
+{
+    var p = Hilt.Core.Features.Sticky.Preset4(); p.SetAimOnBumpers(true);
+    True(p.Name == "Spartan Sticky 4" && Hilt.Core.Features.Sticky.IsSticky(p.Name), "name, learns");
+    True(p.Gyro.Output == GyroOutput.RightStick && p.Gyro.MixWithStick && p.Gyro.ActivationButton == Btn.LB, "gyro -> stick, added, only while aiming");
+    True(Math.Abs(p.Gyro.MaxStickContribution - 0.3f) < 0.001f && p.Gyro.AccelMultiplier == 1f && p.Gyro.StickFullScaleDps >= 300f, "capped, no accel, fine");
+    True(p.RightStick.Curve == CurveKind.Custom && p.Weapons.Count == 4, "has Spartan Curve + weapon tunes");
+    True(AimAssist.Score(p) == 100, "aim assist score 100");
+    var (e, sink) = Make(p); double t = 0;
+    for (int i = 0; i < 30; i++) { e.Update(new PadState { Buttons = Btn.LB, HasMotion = true, Gyro = new Vec3(0, 900, 0) }, t, sink); t += 0.01; }
+    True(e.LastOutput.RightStick.Length <= 0.31f && e.LastOutput.RightStick.Length > 0.2f, $"a huge wrist swing is capped ({e.LastOutput.RightStick.Length:0.00})");
+    for (int i = 0; i < 30; i++) { e.Update(new PadState { Buttons = Btn.LB, RightStick = new Vec2(1, 0) }, t, sink); t += 0.01; }
+    True(e.LastOutput.RightStick.X > 0.8f, "thumb still has full range");
+    var learned = Hilt.Core.Features.StickyLearn.Learn(p, new List<Hilt.Core.Features.MatchReport>());
+    True(learned.Next.Gyro.MaxStickContribution < 0.31f, "auto-learn keeps Sticky 4's gyro");
 });
 T("Spartan Curve: one curve, near-linear micro range, tamed middle, full top", () =>
 {

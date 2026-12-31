@@ -43,7 +43,7 @@ public static class StickyLearn
     public static Step Learn(Profile current, IEnumerable<MatchReport> history)
     {
         var next = Hilt.Core.Profiles.ProfileStore.Deserialize(Hilt.Core.Profiles.ProfileStore.Serialize(current))!;
-        var target = Sticky.FromHistory(history, current.Name == Sticky.Name2 ? Sticky.Preset2() : Sticky.Preset()).Profile;
+        var target = Sticky.FromHistory(history, Sticky.BaseFor(current.Name)).Profile;
         var changes = new List<string>();
         if (target == null) return new(next, changes);
 

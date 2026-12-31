@@ -105,7 +105,9 @@ public static class Sticky
     }
 
     public const string Name2 = "Spartan Sticky 2";
-    public static bool IsSticky(string name) => name == Name || name == Name2;
+    public static bool IsSticky(string name) => name == Name || name == Name2 || name == Name4;
+    /// <summary>The base preset for a Sticky profile name (for learning and "Tune to my matches").</summary>
+    public static Profile BaseFor(string name) => name == Name4 ? Preset4() : name == Name2 ? Preset2() : Preset();
 
     /// <summary>
     /// Spartan Sticky 2 = Spartan Sticky + gyro aiming, tuned so aim assist stays ON:
@@ -139,11 +141,47 @@ public static class Sticky
         return p;
     }
 
+    public const string Name4 = "Spartan Sticky 4";
+
+    /// <summary>
+    /// Spartan Sticky 4 — gyro built around MAXIMUM aim assist, for Modern Warfare 4 and Warzone:
+    ///  • Your thumb stays in charge of tracking, so rotational aim assist keeps doing the heavy lifting. Gyro is capped
+    ///    at 30% of the stick: it can only make fine corrections, never a big swing that drags the crosshair out of the
+    ///    assist "bubble".
+    ///  • Gyro output is right-stick input (never mouse), so the game sees a controller and treats the corrections as
+    ///    tracking — that keeps the assist engaged, it doesn't fight it.
+    ///  • Very fine (300°/s = full stick) and no acceleration: the same wrist movement always moves the same amount,
+    ///    so corrections are predictable inside the slowdown zone.
+    ///  • Stronger tremor removal + extra smoothing for slow movement so the crosshair holds dead still on a target.
+    ///  • 80% vertical (steadier sprays) and only while aiming (LB).
+    /// In game: Target Aim Assist ON, ADS Aim Assist ON, the game's own Motion Sensor OFF (Spartan does the gyro).
+    /// </summary>
+    public static Profile Preset4()
+    {
+        var p = Preset();
+        p.Name = Name4;
+        p.Notes = "Gyro tuned for the strongest aim assist in MW4 and Warzone: your thumb does the tracking (that's what aim assist locks onto), the gyro only adds small, capped corrections while you aim (LB). " +
+                  "In game: Target Aim Assist ON, ADS Aim Assist ON, Motion Sensor (gyro) OFF — Spartan does the gyro. Works with a DualSense or DualShock 4. " +
+                  "Lay the controller flat for 3 seconds after connecting so the gyro calibrates.  " + p.Notes;
+        p.Gyro = new GyroSettings
+        {
+            Output = GyroOutput.RightStick, MixWithStick = true,
+            Activation = GyroActivation.WhileHeld, ActivationButton = Btn.LTDigital,
+            Space = GyroSpace.Player,
+            StickFullScaleDps = 300f, StickAntiDeadzone = 0.04f, MaxStickContribution = 0.30f,
+            Tightening = 2.5f, Deadzone = 0.5f, SmoothBelow = 7f,
+            AccelMultiplier = 1f, LowSpeed = 30f, HighSpeed = 160f,
+            VerticalScale = 0.8f, AutoCalibrate = true,
+        };
+        return p;
+    }
+
     /// <summary>In-game settings that go with Spartan Sticky (Warzone / Black Ops menus).</summary>
     public static readonly (string Setting, string Value)[] InGame =
     {
-        ("Aim assist type", "Precision (strongest slowdown when your crosshair is on the target)"),
-        ("Target / ADS aim assist", "On / On"),
+        ("Target / ADS aim assist", "On / On (MW4 and Warzone: both switches On)"),
+        ("Aim assist type (games that have it)", "Precision — strongest slowdown when your crosshair is on the target"),
+        ("Motion sensor / gyro (in game)", "Off — Spartan does the gyro"),
         ("Aim response curve", "Linear (Spartan Curve does the shaping — Dynamic would stack a second curve)"),
         ("Sensitivity", "1.50 / 1.50 (up close you overshoot less than at 1.60)"),
         ("ADS multiplier / ADS Focus", "0.95 / 0.90"),

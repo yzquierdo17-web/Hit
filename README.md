@@ -4,6 +4,11 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.12
+- **Spartan Sticky 4** — gyro built around the strongest aim assist for Modern Warfare 4 and Warzone: your thumb leads the tracking (what aim assist locks onto), gyro adds fine corrections capped at 30% of the stick so it can never drag you out of the assist bubble, very fine (300°/s) with no acceleration, stronger tremor removal, 80% vertical, only while aiming (LB). In game: Target + ADS Aim Assist ON, Motion Sensor OFF. Aim page → "Use Spartan Sticky 4".
+- New gyro setting: maximum gyro share of the stick.
+- In-game guide updated for MW4 (two aim-assist switches; aim-assist type only where the game has it).
+
 ## New in 2.11
 - **Spartan Curve** in Spartan Sticky 1 and 2 — a custom right-stick curve built for aim assist: near-linear micro range (0.10/0.20) so small tracking always reaches the game, a slightly slowed precision band (0.30/0.41/0.53) where up-close overshoot happens, and a steep top (0.67/0.83/1.00) for full turn speed. It's the only curve: set the in-game Aim response curve to **Linear**.
 

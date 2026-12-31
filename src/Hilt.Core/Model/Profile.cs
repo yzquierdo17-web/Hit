@@ -166,6 +166,9 @@ public sealed class GyroSettings
     public float StickAntiDeadzone { get; set; } = 0.12f;
     /// <summary>Gyro gesture buttons (GyroUp/Down/Left/Right) fire above this speed.</summary>
     public float GestureThresholdDps { get; set; } = 250f;
+    /// <summary>Largest share of the stick gyro may supply (0.1–1). Below 1, gyro handles the fine corrections and your
+    /// thumb keeps driving bigger moves — which is what keeps rotational aim assist doing the heavy lifting.</summary>
+    public float MaxStickContribution { get; set; } = 1f;
     public bool AutoCalibrate { get; set; } = true;
     public Vec3 Bias { get; set; }
 }

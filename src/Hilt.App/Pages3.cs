@@ -130,9 +130,11 @@ public sealed partial class Pages
                     "Spartan Sticky is live (tuned to your matches) and switches on for Call of Duty. Match the in-game settings below."), primary: true),
                 Ui.Btn("🎯  Use Spartan Sticky 2 (gyro)", () => ApplyPreset(Sticky.FromHistory(ReportStore.Load(), Sticky.Preset2()).Profile,
                     "Spartan Sticky 2 is live: Sticky + gyro while aiming (LB). Lay the controller flat for 3 s so the gyro calibrates."), primary: true),
+                Ui.Btn("🎯  Use Spartan Sticky 4 (gyro, max aim assist)", () => ApplyPreset(Sticky.FromHistory(ReportStore.Load(), Sticky.Preset4()).Profile,
+                    "Spartan Sticky 4 is live: thumb-led tracking + capped fine gyro while aiming (LB). In game: Target + ADS Aim Assist ON, Motion Sensor OFF. Lay the controller flat for 3 s."), primary: true),
                 Ui.Btn("Tune to my matches", () =>
                 {
-                    var r = Sticky.FromHistory(ReportStore.Load(), P.Name == Sticky.Name2 ? Sticky.Preset2() : null);
+                    var r = Sticky.FromHistory(ReportStore.Load(), Sticky.IsSticky(P.Name) ? Sticky.BaseFor(P.Name) : null);
                     outp.Children.Clear();
                     outp.Children.Add(new TextBlock { Text = r.Matches == 0 ? "No matches yet" : $"What {r.Matches} recent matches say about you", Foreground = Ui.Text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) });
                     foreach (var t in r.Traits)

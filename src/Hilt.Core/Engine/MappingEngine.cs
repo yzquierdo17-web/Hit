@@ -43,6 +43,14 @@ public sealed class MappingEngine
     public PadState LastRaw { get; private set; }
     public PadState LastProcessed { get; private set; }
     public OutputPad LastOutput { get; private set; }
+
+    /// <summary>Limits how much of the stick the gyro may drive (keeps direction, caps length).</summary>
+    private static Vec2 CapGyro(Vec2 v, GyroSettings g)
+    {
+        float cap = Math.Clamp(g.MaxStickContribution, 0.1f, 1f);
+        float m = v.Length;
+        return cap >= 1f || m <= cap ? v : v * (cap / m);
+    }
     public Vec2 LastGyroRate { get; private set; }
     public bool GyroActive { get; private set; }
     public event Action<EngineEvent>? Event;
@@ -230,7 +238,7 @@ public sealed class MappingEngine
             switch (g.Output)
             {
                 case GyroOutput.Mouse: { var (dx, dy) = Gyro.ToMouse(rate, g, dt); mouseDx += dx; mouseDy += dy; break; }
-                case GyroOutput.RightStick: outR = Mix(outR, GyroProcessor.ToStick(rate, g), g.MixWithStick); break;
+                case GyroOutput.RightStick: outR = Mix(outR, CapGyro(GyroProcessor.ToStick(rate, g), g), g.MixWithStick); break;
                 case GyroOutput.LeftStick: outL = Mix(outL, GyroProcessor.ToStick(rate, g), g.MixWithStick); break;
             }
         }
