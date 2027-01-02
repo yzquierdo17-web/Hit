@@ -924,6 +924,25 @@ T("Sticky 2: strafe drill scores and counts reversals", () =>
     True(idle.OnTargetPercent < d.OnTargetPercent, "idle scores lower");
     True(d.Advice().Length > 0, "advice");
 });
+T("Mouse: cm/360 math, DPI conversion, finder converges, Windows check", () =>
+{
+    double cm = Hilt.Core.Features.MouseSens.Cm360(800, 5);
+    True(Math.Abs(cm - 34.64) < 0.1, $"800 DPI sens 5 = ~34.6 cm/360 ({cm:0.00})");
+    var s = Hilt.Core.Features.MouseSens.SensFor(800, 38);
+    True(Math.Abs(Hilt.Core.Features.MouseSens.Cm360(800, s) - 38) < 0.2, "SensFor round-trips");
+    True(Math.Abs(Hilt.Core.Features.MouseSens.Convert(5, 800, 1600) - 2.5) < 0.001, "1600 DPI halves sensitivity");
+    True(Hilt.Core.Features.MouseSens.Edpi(800, 5) == 4000, "eDPI");
+    var f = new Hilt.Core.Features.MouseSens.Finder(5);
+    True(f.Low == 2.5 && f.High == 7.5, "round 1 = ±50%");
+    const double best = 4.2;
+    while (!f.Done) f.Pick(Math.Abs(f.High - best) < Math.Abs(f.Low - best));
+    True(Math.Abs(f.Result - best) < 0.25 && f.History.Count == 7, $"converges near your best ({f.Result})");
+    var bad = Hilt.Core.Features.MouseSens.Check(new(true, true, 14));
+    True(bad.Count == 2 && !bad[0].Ok && !bad[1].Ok, "flags acceleration and non-1:1 speed");
+    var good = Hilt.Core.Features.MouseSens.Check(new(true, false, 10));
+    True(good.All(x => x.Ok), "good Windows settings pass");
+    True(Hilt.Core.Features.MouseSens.Models[0].Name.Contains("Basilisk X HyperSpeed"), "Basilisk preset");
+});
 T("Spartan Sticky 4: thumb-led, gyro capped at 30%, aim assist 100", () =>
 {
     var p = Hilt.Core.Features.Sticky.Preset4(); p.SetAimOnBumpers(true);

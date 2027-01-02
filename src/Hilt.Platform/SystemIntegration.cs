@@ -299,6 +299,44 @@ public static class XusbDevices
     }
 }
 
+/// <summary>Windows mouse settings that matter for games: acceleration ("Enhance pointer precision") and pointer speed.</summary>
+public static class WindowsMouseSettings
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(uint action, uint uiParam, int[] pvParam, uint winIni);
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SystemParametersInfo(uint action, uint uiParam, ref int pvParam, uint winIni);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+    private static extern bool SystemParametersInfoSet(uint action, uint uiParam, IntPtr pvParam, uint winIni);
+    private const uint SPI_GETMOUSE = 0x0003, SPI_SETMOUSE = 0x0004, SPI_GETMOUSESPEED = 0x0070, SPI_SETMOUSESPEED = 0x0071;
+    private const uint SPIF_UPDATEINIFILE = 0x01, SPIF_SENDCHANGE = 0x02;
+
+    public static Hilt.Core.Features.MouseSens.WindowsMouse Read()
+    {
+        try
+        {
+            var m = new int[3];
+            int speed = 0;
+            if (!SystemParametersInfo(SPI_GETMOUSE, 0, m, 0) || !SystemParametersInfo(SPI_GETMOUSESPEED, 0, ref speed, 0))
+                return new(false, false, 0);
+            return new(true, m[2] != 0, speed);
+        }
+        catch { return new(false, false, 0); }
+    }
+
+    /// <summary>Turns acceleration off and sets pointer speed to the 1:1 middle notch (10). Only your user's settings.</summary>
+    public static bool FixForGaming()
+    {
+        try
+        {
+            bool a = SystemParametersInfo(SPI_SETMOUSE, 0, new[] { 0, 0, 0 }, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+            bool b = SystemParametersInfoSet(SPI_SETMOUSESPEED, 0, (IntPtr)10, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+            return a && b;
+        }
+        catch { return false; }
+    }
+}
+
 /// <summary>Windows Firewall: lets the phone app reach Spartan on your home network.</summary>
 public static class Firewall
 {

@@ -45,6 +45,11 @@ public sealed class AppSettings
     public string OllamaUrl { get; set; } = "http://localhost:11434";
     /// <summary>Free local model; this one reads text and screenshots (≈3.2 GB download).</summary>
 /// <summary>Spartan Sticky learns a small step from every match.</summary>
+    /// <summary>Mouse &amp; keyboard setup (Mouse page).</summary>
+    public int MouseDpi { get; set; } = 800;
+    public double MouseGameSens { get; set; } = 5.0;
+    public int MouseModel { get; set; }
+    public int MouseStyle { get; set; } = 1;
     /// <summary>Small in-game HUD: active weapon tune + live "thumb moving" meter.</summary>
     public bool StickyHud { get; set; }
     /// <summary>0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.</summary>

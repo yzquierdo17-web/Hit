@@ -32,7 +32,7 @@ public sealed class MainWindow : Window
         ("Overview", new[] { "Dashboard", "Welcome" }),
         ("Aim", new[] { "AI Tuner", "Aim", "Pro Tuner", "Trainer", "Reports" }),
         ("Controller", new[] { "Profiles", "Buttons", "Sticks", "Triggers", "Gyro" }),
-        ("Tools", new[] { "Controller setup", "Controller health", "Tester", "Audio", "Setup", "HID lab" }),
+        ("Tools", new[] { "Controller setup", "Controller health", "Tester", "Mouse", "Audio", "Setup", "HID lab" }),
     };
     private static readonly string[] PageNames = NavGroups.SelectMany(g => g.Pages).ToArray();
 
@@ -41,7 +41,7 @@ public sealed class MainWindow : Window
     {
         ["Welcome"] = "\uE8BC", ["Dashboard"] = "\uE7FC", ["Aim"] = "\uE1D3", ["Profiles"] = "\uE77B", ["Buttons"] = "\uE765",
         ["Sticks"] = "\uE7C9", ["Triggers"] = "\uE945", ["Gyro"] = "\uE7AD", ["Macros"] = "\uE8E9", ["Tester"] = "\uE9D9",
-        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5", ["AI Tuner"] = "\uE99A", ["Controller setup"] = "\uE710", ["Controller health"] = "\uE95E", ["Pro Tuner"] = "\uE71C", ["Trainer"] = "\uE916", ["Reports"] = "\uE9D2", ["Audio"] = "\uE7F5",
+        ["Setup"] = "\uE713", ["HID lab"] = "\uE9F5", ["AI Tuner"] = "\uE99A", ["Controller setup"] = "\uE710", ["Controller health"] = "\uE95E", ["Pro Tuner"] = "\uE71C", ["Trainer"] = "\uE916", ["Reports"] = "\uE9D2", ["Audio"] = "\uE7F5", ["Mouse"] = "\uE962",
     };
 
     private readonly bool _selfTest;
@@ -225,6 +225,7 @@ public sealed class MainWindow : Window
             "Tester" => _pages.Tester(),
             "Setup" => _pages.Setup(),
             "HID lab" => _pages.Lab(),
+            "Mouse" => _pages.MousePage(),
             _ => null,
         };
     }

@@ -4,6 +4,9 @@
 
 Pro controller tuner for Windows — Leadjoy Saber Plus, DualSense, GameSir and more. (Formerly "Hilt"; the program file and data folders keep that internal name so existing setups, HidHide and updates keep working.)
 
+## New in 2.13
+- **Mouse page** (Tools → Mouse) — for playing CoD on mouse & keyboard (native input, nothing converted): Razer Basilisk X HyperSpeed setup tips, sensitivity calculator (cm/360, eDPI, keep-your-feel DPI conversion, recommended sensitivity by play style), 7-round sensitivity finder for the Firing Range, Windows mouse check with one-click fix (acceleration off, pointer speed 6/11), polling-rate test, MW4/Warzone in-game mouse settings, and a button to pause the virtual controller while you use the mouse.
+
 ## New in 2.12
 - **Spartan Sticky 4** — gyro built around the strongest aim assist for Modern Warfare 4 and Warzone: your thumb leads the tracking (what aim assist locks onto), gyro adds fine corrections capped at 30% of the stick so it can never drag you out of the assist bubble, very fine (300°/s) with no acceleration, stronger tremor removal, 80% vertical, only while aiming (LB). In game: Target + ADS Aim Assist ON, Motion Sensor OFF. Aim page → "Use Spartan Sticky 4".
 - New gyro setting: maximum gyro share of the stick.
